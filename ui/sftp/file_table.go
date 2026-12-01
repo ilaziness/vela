@@ -207,12 +207,7 @@ func nameBudget(w *gui.Window) float32 {
 // double-click.
 func fileRow(w *gui.Window, id string, selected, isDir bool, name, mode, size, mod string, onToggle, onActivate func(gui.EventCtx)) gui.View {
 	th := gui.CurrentTheme()
-	icon := gui.IconFile
-	iconColor := th.TextStyleSuccess.Color
-	if isDir {
-		icon = gui.IconFolderOpen
-		iconColor = th.TextStyleWarning.Color
-	}
+	icon, iconColor := fileIcon(th, name, isDir)
 	nameStyle := th.TextStyleBody
 	// Icons take semantic colors so they read apart from the name
 	// and stay visible on the select-fill row background.
