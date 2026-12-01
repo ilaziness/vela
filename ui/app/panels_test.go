@@ -25,7 +25,7 @@ func TestTogglePanelExclusive(t *testing.T) {
 	}
 	w := newTestWindow(t, st)
 	c := &Controller{logger: zap.NewNop(), sshMgr: ssh.NewManager(zap.NewNop(), "", nil, nil)}
-	defer c.StopPerf("s1")
+	defer c.DropPerf("s1")
 
 	c.TogglePanel(w, "t1", PanelTunnel)
 	tab := st.TabByID("t1")
@@ -51,6 +51,63 @@ func TestTogglePanelExclusive(t *testing.T) {
 	c.TogglePanel(w, "t1", PanelTransfer)
 	if tab = st.TabByID("t1"); tab.TransferOpen || tab.PerfOpen || tab.TunnelOpen {
 		t.Fatalf("after transfer close: %+v", *tab)
+	}
+}
+
+// Closing the perf panel (or switching to another side panel) must keep
+// the background poller alive so hist stays fresh for the next open.
+func TestTogglePanelKeepsPerfPolling(t *testing.T) {
+	st := &State{
+		ActiveTab: "t1",
+		Tabs:      []Tab{sshSessionTab()},
+	}
+	w := newTestWindow(t, st)
+	c := &Controller{logger: zap.NewNop(), sshMgr: ssh.NewManager(zap.NewNop(), "", nil, nil)}
+	defer c.DropPerf("s1")
+
+	c.TogglePanel(w, "t1", PanelPerf)
+	tab := st.TabByID("t1")
+	if !tab.PerfOpen {
+		t.Fatal("expected perf panel open")
+	}
+	c.mu.Lock()
+	pm := c.perf["s1"]
+	c.mu.Unlock()
+	if pm == nil {
+		t.Fatal("expected perfMon after StartPerf")
+	}
+	pm.mu.Lock()
+	running := pm.stop != nil
+	pm.mu.Unlock()
+	if !running {
+		t.Fatal("expected poller running while panel open")
+	}
+
+	// Switch to transfer: panel closes, poller must keep running.
+	c.TogglePanel(w, "t1", PanelTransfer)
+	tab = st.TabByID("t1")
+	if tab.PerfOpen || !tab.TransferOpen {
+		t.Fatalf("after transfer: PerfOpen=%v TransferOpen=%v", tab.PerfOpen, tab.TransferOpen)
+	}
+	pm.mu.Lock()
+	running = pm.stop != nil
+	pm.mu.Unlock()
+	if !running {
+		t.Fatal("expected poller to keep running after panel close")
+	}
+
+	// Toggle perf closed via its own button also leaves the poller up.
+	c.TogglePanel(w, "t1", PanelPerf) // opens again
+	c.TogglePanel(w, "t1", PanelPerf) // closes
+	tab = st.TabByID("t1")
+	if tab.PerfOpen {
+		t.Fatal("expected perf panel closed")
+	}
+	pm.mu.Lock()
+	running = pm.stop != nil
+	pm.mu.Unlock()
+	if !running {
+		t.Fatal("expected poller to keep running after toggle-close")
 	}
 }
 

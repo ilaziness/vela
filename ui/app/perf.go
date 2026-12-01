@@ -75,9 +75,9 @@ func toPerfSample(at time.Time, res ssh.HostResources) PerfSample {
 	return s
 }
 
-// perfMon owns the rolling history for one live session. The entry stays
-// in Controller.perf after the panel closes (polling halted, history
-// retained) so reopening the panel shows the past curve.
+// perfMon owns the rolling history for one live session. Once StartPerf
+// has run, the poller keeps sampling (and overwriting hist) until
+// DropPerf; closing the panel does not halt it.
 type perfMon struct {
 	mu      sync.Mutex
 	hist    []PerfSample
@@ -109,7 +109,7 @@ func (p *perfMon) clearError() {
 	p.mu.Unlock()
 }
 
-// halt stops a running poller once. The map entry (and history) survives.
+// halt stops a running poller once. DropPerf/DropAllPerf then drop the entry.
 func (p *perfMon) halt() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -157,20 +157,6 @@ func (c *Controller) StartPerf(w *gui.Window, sessID string) {
 	pm.mu.Unlock()
 
 	go c.runPerfPoll(w, mgr, sessID, pm, stop, logger)
-}
-
-// StopPerf halts polling for a session but keeps its history, so a
-// reopened panel still shows the past curve.
-func (c *Controller) StopPerf(sessID string) {
-	if sessID == "" {
-		return
-	}
-	c.mu.Lock()
-	pm := c.perf[sessID]
-	c.mu.Unlock()
-	if pm != nil {
-		pm.halt()
-	}
 }
 
 // DropPerf discards a session's perf state entirely (tab closed,
@@ -244,19 +230,20 @@ func (c *Controller) runPerfPoll(
 			logger.Debug("perf poll failed",
 				zap.String("sessID", sessID), zap.Error(err))
 			pm.setError(errtext.Text(err))
+			w.InvalidateLayout()
 			return true
 		}
 		if !res.Supported {
 			// Non-Linux target or a probe that found nothing: stop
 			// polling and surface the reason in the panel.
 			pm.setError(i18n.T("shell.perf.unsupported"))
+			w.InvalidateLayout()
 			return false
 		}
 		pm.clearError()
 		pm.append(toPerfSample(time.Now(), res))
-		// Rebuild the view on the next frame so the charts pick up the
-		// new history. InvalidateLayout is goroutine-safe and is the
-		// documented "layout is stale" signal.
+		// InvalidateLayout is goroutine-safe. Do not gate on gui.State:
+		// TabBySessID may EnsurePanes-mutate from this goroutine.
 		w.InvalidateLayout()
 		return true
 	}

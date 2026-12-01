@@ -19,24 +19,18 @@ const (
 )
 
 // TogglePanel flips one side panel for a tab. Opening a panel closes
-// whichever of the others was open, and closing perf stops its poller
-// even when another panel is what closed it.
+// whichever of the others was open. Closing the perf panel only hides
+// it; the background poller keeps sampling until DropPerf.
 func (c *Controller) TogglePanel(w *gui.Window, tabID string, kind PanelKind) {
 	st := gui.State[State](w)
 	tab := st.TabByID(tabID)
 	if tab == nil || tab.Kind != TabSession || tab.SessID == "" || tab.Protocol != termio.ProtocolSSH {
 		return
 	}
-	closePerf := func() {
-		if tab.PerfOpen {
-			tab.PerfOpen = false
-			c.StopPerf(tab.SessID)
-		}
-	}
 	switch kind {
 	case PanelPerf:
 		if tab.PerfOpen {
-			closePerf()
+			tab.PerfOpen = false
 			return
 		}
 		tab.PerfOpen = true
@@ -49,7 +43,7 @@ func (c *Controller) TogglePanel(w *gui.Window, tabID string, kind PanelKind) {
 			return
 		}
 		tab.TunnelOpen = true
-		closePerf()
+		tab.PerfOpen = false
 		tab.TransferOpen = false
 		if tab.BookmarkID != "" {
 			c.refreshTunnelRules(w, tab.BookmarkID)
@@ -60,7 +54,7 @@ func (c *Controller) TogglePanel(w *gui.Window, tabID string, kind PanelKind) {
 			return
 		}
 		tab.TransferOpen = true
-		closePerf()
+		tab.PerfOpen = false
 		tab.TunnelOpen = false
 		c.refreshTransfers(w, tab.SessID)
 	}

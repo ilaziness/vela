@@ -2,6 +2,7 @@ package session
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"time"
 
@@ -22,6 +23,9 @@ const (
 	// perfChartPadLeft reserves room for y tick labels inside the
 	// panel card.
 	perfChartPadLeft float32 = 46
+	// perfXTickEvery is the x-axis clock step. 24 samples × 5s ≈ 2
+	// minutes, so 30s yields a handful of HH:MM:SS labels.
+	perfXTickEvery = 30
 )
 
 // go-charts series colors (Tableau 10 accents; gui.Color works directly).
@@ -382,46 +386,48 @@ func perfChartVersion(samples []app.PerfSample) uint64 {
 	return uint64(samples[len(samples)-1].At.UnixNano())
 }
 
-// plotTicksAxis trims x ticks the linear axis snapped outside the
-// plot: GenerateNiceTicks floors the first tick, and a centered label
-// there spilled into the y-tick gutter as the window scrolled. Labels
-// within half a label width of an edge are dropped too, since they
-// would overhang it.
+// plotTicksAxis places x ticks on a fixed clock step. Labels within
+// half a label width of an edge are dropped so they do not overhang
+// the y-tick gutter or the plot's right edge.
 type plotTicksAxis struct {
 	*axis.Linear
 	inset float32
 }
 
 func (a *plotTicksAxis) Ticks(pixelMin, pixelMax float32) []axis.Tick {
-	ticks := a.Linear.Ticks(pixelMin, pixelMax)
-	out := ticks[:0]
-	for _, t := range ticks {
-		if t.Position <= pixelMin+a.inset || t.Position >= pixelMax-a.inset {
+	dMin, dMax := a.Linear.Domain()
+	if dMax <= dMin {
+		return nil
+	}
+	step := float64(perfXTickEvery)
+	first := math.Ceil(dMin/step) * step
+	out := make([]axis.Tick, 0, int((dMax-dMin)/step)+1)
+	for v := first; v <= dMax+1e-9; v += step {
+		pos := a.Linear.Transform(v, pixelMin, pixelMax)
+		if pos <= pixelMin+a.inset || pos >= pixelMax-a.inset {
 			continue
 		}
-		out = append(out, t)
+		out = append(out, axis.Tick{
+			Value:    v,
+			Label:    time.Unix(int64(v), 0).Format("15:04:05"),
+			Position: pos,
+		})
 	}
 	return out
 }
 
-// timeXAxis formats unix seconds as wall-clock ticks. The library's
-// time axis always targets ~8 ticks, which overlap in a panel card;
-// four keeps a couple of labels after the edge filter drops the ones
-// that would overhang.
+// timeXAxis formats unix seconds as HH:MM:SS on a 30s clock. The
+// library Time axis always targets ~8 ticks (15s on a 2-minute
+// window), which overlap in a panel card.
 func timeXAxis(w *gui.Window) axis.Axis {
 	th := gui.CurrentTheme()
-	inset := float32(18)
+	inset := float32(28)
 	if w != nil {
-		inset = w.TextWidth("00:00", th.TextStyleBody)/2 + 2
+		inset = w.TextWidth("00:00:00", th.TextStyleBody)/2 + 2
 	}
 	return &plotTicksAxis{
-		Linear: axis.NewLinear(axis.LinearCfg{
-			TickTarget: 4,
-			TickFormat: func(sec float64) string {
-				return time.Unix(int64(sec), 0).Format("15:04")
-			},
-		}),
-		inset: inset,
+		Linear: axis.NewLinear(axis.LinearCfg{}),
+		inset:  inset,
 	}
 }
 
