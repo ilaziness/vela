@@ -16,28 +16,34 @@ const TitleBarHeight float32 = 36
 const ResizeGripSize float32 = 16
 
 // TitleBar is the drag strip + window controls for a frameless
-// secondary window: title on the left, controls on the right, the
-// whole strip draggable (empty areas bubble up to the row's
-// OnMouseDown; interactive children consume their own presses).
+// secondary window. PlaceInRow puts the caption cluster on the
+// leading or trailing edge for the current GOOS style; empty areas
+// bubble up to the row's OnMouseDown for drag / double-click maximize.
 // tracker is the window's per-State ClickTracker. Close routes
 // through the window's OnCloseRequest hook.
 func TitleBar(w *gui.Window, title string, tracker *ClickTracker) gui.View {
 	th := gui.CurrentTheme()
 	return gui.Row(layout.Flush(gui.ContainerCfg{
-		ID:      "chrome-titlebar",
-		Sizing:  gui.FillFixed,
-		Height:  TitleBarHeight,
-		Color:   th.ColorPanel,
-		VAlign:  gui.VAlignMiddle,
-		Padding: gui.NewPadding(0, 0, 0, gui.PadMedium),
+		ID:     "chrome-titlebar",
+		Sizing: gui.FillFixed,
+		Height: TitleBarHeight,
+		Color:  th.ColorPanel,
+		VAlign: gui.VAlignMiddle,
 		OnMouseDown: func(ctx gui.EventCtx) {
 			DragOrToggle(ctx, tracker)
 		},
-		Content: []gui.View{
-			gui.Text(gui.TextCfg{Text: title, TextStyle: th.TextStyleBody}),
-			gui.Rectangle(gui.RectangleCfg{Sizing: gui.FillFit}),
-			Controls(w),
-		},
+		Content: PlaceInRow(w, []gui.View{
+			// Left inset lives on the title, not the row: a row-level
+			// pad would push Darwin traffic lights off the native edge.
+			gui.Row(layout.Flush(gui.ContainerCfg{
+				Sizing:  gui.FitFill,
+				Padding: gui.NewPadding(0, 0, 0, gui.PadMedium),
+				VAlign:  gui.VAlignMiddle,
+				Content: []gui.View{
+					gui.Text(gui.TextCfg{Text: title, TextStyle: th.TextStyleBody}),
+				},
+			})),
+		}),
 	}))
 }
 

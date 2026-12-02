@@ -35,10 +35,10 @@ const tabTitleBudget = tabTitleMaxWidth - tabTitlePadL - tabTitlePadR
 // Tips use layout.Tip on hover — not WithTooltip (wrapper forces theme padding).
 //
 // When the window was created frameless (general.frameless), the bar
-// doubles as the title strip: it grows the min/max/close controls at
-// its right end and empty areas drag the window / double-click
-// maximize. Interactive children (chips, buttons) consume their own
-// presses, so they never start a drag.
+// doubles as the title strip: chrome.PlaceInRow adds the caption
+// cluster (leading or trailing by GOOS style) and empty areas drag
+// the window / double-click maximize. Interactive children (chips,
+// buttons) consume their own presses, so they never start a drag.
 func TabBar(w *gui.Window, ctrl *app.Controller) gui.View {
 	st := gui.State[app.State](w)
 	th := gui.CurrentTheme()
@@ -57,10 +57,7 @@ func TabBar(w *gui.Window, ctrl *app.Controller) gui.View {
 		Content: items,
 	})
 	if st.Frameless {
-		items = append(items,
-			gui.Rectangle(gui.RectangleCfg{Sizing: gui.FillFit}),
-			chrome.Controls(w),
-		)
+		items = chrome.PlaceInRow(w, items)
 		cfg.Content = items
 		cfg.OnMouseDown = func(ctx gui.EventCtx) {
 			chrome.DragOrToggle(ctx, &st.BarClicks)

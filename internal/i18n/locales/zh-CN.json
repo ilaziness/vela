@@ -374,8 +374,6 @@
   "password.placeholder": "请输入密码",
   "password.required": "请输入密码",
   "password.title": "输入密码",
-  "password.unlock_failed": "解锁失败：%s",
-  "password.unlock_message": "请输入主密码以解锁已保存的凭据和 API Key。",
   "password.unlock_title": "解锁保险库",
   "proxy.host_empty": "%s主机不能为空",
   "proxy.host_required": "代理主机不能为空",

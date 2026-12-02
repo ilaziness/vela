@@ -11,18 +11,15 @@ import (
 	"github.com/ilaziness/vela/internal/buildinfo"
 	"github.com/ilaziness/vela/internal/config"
 	"github.com/ilaziness/vela/internal/tools"
-	"github.com/ilaziness/vela/internal/vaultcheck"
 	"github.com/ilaziness/vela/ui/app"
 	"github.com/ilaziness/vela/ui/backup"
 	"github.com/ilaziness/vela/ui/bookmarks"
 	"github.com/ilaziness/vela/ui/chrome"
 	commandui "github.com/ilaziness/vela/ui/command"
-	"github.com/ilaziness/vela/ui/layout"
 	"github.com/ilaziness/vela/ui/settings"
 	"github.com/ilaziness/vela/ui/shell"
 	toolsui "github.com/ilaziness/vela/ui/tools"
 	"github.com/ilaziness/vela/ui/update"
-	"github.com/ilaziness/vela/ui/vaultprompt"
 )
 
 type windowDeps struct {
@@ -180,49 +177,16 @@ func newMainWindow(rt *app.Runtime, d *windowDeps) *gui.Window {
 				rt.Ctrl.HandleWindowEvent(e, st)
 			}
 
-			mountShell := func() {
-				w.SetView(func(w *gui.Window) gui.View {
-					return shell.Root(w, rt.Ctrl, shell.Chrome{
-						OnBookmarks: func() { bookmarks.Open(d.Bookmarks) },
-						OnSettings:  func() { settings.Open(d.Settings) },
-						OnTools:     func() { toolsui.Open(d.Tools) },
-						OnCommand:   func() { commandui.Toggle(d.Command) },
-						OnBackup:    func() { backup.Start(w, d.Backup) },
-					})
-				})
-				startUpdateCheck(w, rt, d.Update)
-			}
-
-			if !vaultcheck.NeedsUnlock(rt.Vault, rt.Store.UserDataDir(), rt.Store, rt.DB) {
-				mountShell()
-				return
-			}
-
 			w.SetView(func(w *gui.Window) gui.View {
-				th := gui.CurrentTheme()
-				return gui.Column(layout.Flush(gui.ContainerCfg{
-					Sizing: gui.FillFill,
-					Color:  th.ColorBackground,
-				}))
+				return shell.Root(w, rt.Ctrl, shell.Chrome{
+					OnBookmarks: func() { bookmarks.Open(d.Bookmarks) },
+					OnSettings:  func() { settings.Open(d.Settings) },
+					OnTools:     func() { toolsui.Open(d.Tools) },
+					OnCommand:   func() { commandui.Toggle(d.Command) },
+					OnBackup:    func() { backup.Start(w, d.Backup) },
+				})
 			})
-
-			var probe func(string) bool
-			if vaultcheck.HasEncryptedSecrets(rt.Store, rt.DB) {
-				probe = func(pw string) bool {
-					return vaultcheck.ProbePassword(rt.Store, rt.DB, pw)
-				}
-			}
-			vaultprompt.StartupGate(w, vaultprompt.StartupGateCfg{
-				Vault:       rt.Vault,
-				UserDataDir: rt.Store.UserDataDir(),
-				Probe:       probe,
-				OnUnlocked:  func(*gui.Window) { mountShell() },
-				OnQuit: func(win *gui.Window) {
-					saver.flush(win)
-					rt.Ctrl.Shutdown()
-					win.Close()
-				},
-			})
+			startUpdateCheck(w, rt, d.Update)
 		},
 		OnCloseRequest: func(w *gui.Window) {
 			saver.flush(w)

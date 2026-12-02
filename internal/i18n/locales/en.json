@@ -374,8 +374,6 @@
   "password.placeholder": "Enter password",
   "password.required": "Enter a password",
   "password.title": "Enter password",
-  "password.unlock_failed": "Failed to unlock: %s",
-  "password.unlock_message": "Enter your master password to unlock saved credentials and API keys.",
   "password.unlock_title": "Unlock vault",
   "proxy.host_empty": "%s host is required",
   "proxy.host_required": "Proxy host is required",

@@ -1,5 +1,5 @@
-// Package vaultcheck detects whether the process vault must be unlocked
-// and probes a candidate master password against stored ciphertexts.
+// Package vaultcheck probes a candidate master password against stored
+// ciphertexts when the vault is unlocked on demand.
 package vaultcheck
 
 import (
@@ -101,16 +101,4 @@ func ProbePassword(cfgStore *config.Store, db *database.Database, password strin
 		}
 	}
 	return false
-}
-
-// NeedsUnlock is true when encrypted secrets or a verifier exist and the vault is locked.
-func NeedsUnlock(vault *secret.Vault, userDataDir string, cfgStore *config.Store, db *database.Database) bool {
-	if _, err := vault.Get(); err == nil {
-		return false
-	}
-	ct, err := secret.LoadVerifierCiphertext(userDataDir)
-	if err == nil && ct != "" {
-		return true
-	}
-	return HasEncryptedSecrets(cfgStore, db)
 }

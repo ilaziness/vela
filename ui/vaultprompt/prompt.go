@@ -11,7 +11,6 @@ import (
 	"github.com/ilaziness/vela/internal/i18n"
 	"github.com/ilaziness/vela/internal/secret"
 	"github.com/ilaziness/vela/internal/usererr"
-	"github.com/ilaziness/vela/ui/errtext"
 	"github.com/ilaziness/vela/ui/layout"
 )
 
@@ -30,10 +29,6 @@ type PromptCfg struct {
 	Width       float32 // 0 → dialogWidth
 	// CancelLabel defaults to common.cancel.
 	CancelLabel string
-	// EscapeDisabled stops Escape from dismissing (startup hard gate).
-	EscapeDisabled bool
-	// InlineFail shows Validate errors in the dialog body.
-	InlineFail bool
 	// Validate runs before dismiss. Non-nil keeps the dialog open and
 	// calls OnFail when set.
 	Validate func(password string) error
@@ -42,8 +37,7 @@ type PromptCfg struct {
 	OnCancel func(w *gui.Window)
 }
 
-// Prompt shows a modal password field (masked). Escape / Cancel dismiss
-// unless EscapeDisabled is set.
+// Prompt shows a modal password field (masked). Escape / Cancel dismiss.
 func Prompt(w *gui.Window, cfg PromptCfg) {
 	title := strings.TrimSpace(cfg.Title)
 	if title == "" {
@@ -63,39 +57,29 @@ func Prompt(w *gui.Window, cfg PromptCfg) {
 	}
 
 	reply := ""
-	failMsg := ""
 	w.Dialog(gui.DialogCfg{
-		DialogType:     gui.DialogCustom,
-		Title:          title,
-		Width:          width,
-		FocusID:        inputLeafID,
-		EscapeDisabled: cfg.EscapeDisabled,
+		DialogType: gui.DialogCustom,
+		Title:      title,
+		Width:      width,
+		FocusID:    inputLeafID,
 		OnCancelNo: func(win *gui.Window) {
 			if cfg.OnCancel != nil {
 				cfg.OnCancel(win)
 			}
 		},
 		CustomView: func(*gui.Window) gui.View {
-			return promptBody(&reply, &failMsg, cfg, placeholder, cancelLabel)
+			return promptBody(&reply, cfg, placeholder, cancelLabel)
 		},
 	})
 }
 
-func promptBody(reply, failMsg *string, cfg PromptCfg, placeholder, cancelLabel string) gui.View {
+func promptBody(reply *string, cfg PromptCfg, placeholder, cancelLabel string) gui.View {
 	th := gui.CurrentTheme()
 	content := make([]gui.View, 0, 5)
 	if cfg.Body != "" {
 		content = append(content, gui.Text(gui.TextCfg{
 			Text:      cfg.Body,
 			TextStyle: th.TextStyleBody,
-			Mode:      gui.TextModeWrap,
-			Sizing:    gui.FillFit,
-		}))
-	}
-	if cfg.InlineFail && *failMsg != "" {
-		content = append(content, gui.Text(gui.TextCfg{
-			Text:      *failMsg,
-			TextStyle: th.TextStyleError,
 			Mode:      gui.TextModeWrap,
 			Sizing:    gui.FillFit,
 		}))
@@ -108,14 +92,11 @@ func promptBody(reply, failMsg *string, cfg PromptCfg, placeholder, cancelLabel 
 		Sizing:      gui.FillFit,
 		OnTextChanged: func(v string, ctx gui.EventCtx) {
 			*reply = v
-			if cfg.InlineFail {
-				*failMsg = ""
-			}
 			ctx.Consume()
 		},
 		OnEnter: func(ctx gui.EventCtx) {
 			ctx.Consume()
-			submitPassword(ctx.Window, reply, failMsg, cfg)
+			submitPassword(ctx.Window, reply, cfg)
 		},
 	}))
 	content = append(content, gui.Row(layout.Flush(gui.ContainerCfg{
@@ -130,7 +111,7 @@ func promptBody(reply, failMsg *string, cfg PromptCfg, placeholder, cancelLabel 
 				Disabled: strings.TrimSpace(*reply) == "",
 				OnClick: func(ctx gui.EventCtx) {
 					ctx.Consume()
-					submitPassword(ctx.Window, reply, failMsg, cfg)
+					submitPassword(ctx.Window, reply, cfg)
 				},
 			}),
 			gui.Button(gui.ButtonCfg{
@@ -154,16 +135,13 @@ func promptBody(reply, failMsg *string, cfg PromptCfg, placeholder, cancelLabel 
 	}))
 }
 
-func submitPassword(w *gui.Window, reply, failMsg *string, cfg PromptCfg) {
+func submitPassword(w *gui.Window, reply *string, cfg PromptCfg) {
 	text := strings.TrimSpace(*reply)
 	if text == "" {
 		return // OK is disabled when empty; Enter should match
 	}
 	if cfg.Validate != nil {
 		if err := cfg.Validate(text); err != nil {
-			if cfg.InlineFail {
-				*failMsg = errtext.Text(err)
-			}
 			if cfg.OnFail != nil {
 				cfg.OnFail(w, err)
 			}
@@ -193,7 +171,7 @@ type UnlockCfg struct {
 
 // Unlock runs OnUnlocked once the vault has a password. If locked,
 // shows a masked password dialog, verifies via verifier / Probe / first-time
-// set, then sets the vault. Cancel dismisses only (lazy path).
+// set, then sets the vault. Cancel dismisses only.
 func Unlock(w *gui.Window, cfg UnlockCfg) {
 	if _, err := cfg.Vault.Get(); err == nil {
 		if cfg.OnUnlocked != nil {
@@ -214,35 +192,6 @@ func Unlock(w *gui.Window, cfg UnlockCfg) {
 		OnCancel:    cfg.OnCancel,
 		OnFail:      cfg.OnFail,
 		Validate:    unlockValidate(dir, cfg.Probe),
-		OnOK: func(text string, win *gui.Window) {
-			finishUnlock(cfg.Vault, dir, text, cfg.OnUnlocked, win)
-		},
-	})
-}
-
-// StartupGateCfg configures the startup hard-gate unlock dialog.
-type StartupGateCfg struct {
-	Vault       *secret.Vault
-	UserDataDir string
-	// Probe validates when no verifier exists; only set when secrets exist.
-	Probe      func(password string) bool
-	OnUnlocked func(w *gui.Window)
-	OnQuit     func(w *gui.Window)
-}
-
-// StartupGate shows a non-dismissible-by-Escape unlock dialog. Quit closes
-// the app (via OnQuit); wrong passwords stay on the dialog with inline error.
-func StartupGate(w *gui.Window, cfg StartupGateCfg) {
-	dir := cfg.UserDataDir
-	Prompt(w, PromptCfg{
-		Title:          i18n.T("password.unlock_title"),
-		Body:           i18n.T("password.unlock_message"),
-		Placeholder:    i18n.T("password.placeholder"),
-		CancelLabel:    i18n.T("common.quit"),
-		EscapeDisabled: true,
-		InlineFail:     true,
-		OnCancel:       cfg.OnQuit,
-		Validate:       unlockValidate(dir, cfg.Probe),
 		OnOK: func(text string, win *gui.Window) {
 			finishUnlock(cfg.Vault, dir, text, cfg.OnUnlocked, win)
 		},

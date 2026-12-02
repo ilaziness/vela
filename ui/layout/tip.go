@@ -59,8 +59,8 @@ const (
 
 // IconTipButtonCfg configures a ghost icon button with a hover Tooltip.
 // It is the shared form of the Interactive+Button+Tooltip pattern that
-// chrome.control, session.toolBtn, sftp.tipBtn, shell.railBtn and the
-// agent header each implemented locally.
+// session.toolBtn, sftp.tipBtn, shell.railBtn and the agent header
+// each implemented locally.
 type IconTipButtonCfg struct {
 	ID    string
 	Glyph string
