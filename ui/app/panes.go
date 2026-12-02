@@ -475,6 +475,11 @@ func (c *Controller) clearPaneNow(w *gui.Window, tabID string, idx int, sessID s
 	tab.Panes[idx] = Pane{Status: TabStatusIdle}
 	tab.SyncActive()
 	if wasActive {
+		tab.PerfOpen = false
+		tab.SFTPOpen = false
+		tab.TransferOpen = false
+		tab.TunnelOpen = false
+		tab.CommandsOpen = false
 		w.ClearFocus()
 	}
 	c.focusActiveTerm(st)

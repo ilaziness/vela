@@ -13,6 +13,7 @@ import (
 
 	"github.com/ilaziness/vela/internal/agent"
 	"github.com/ilaziness/vela/internal/bookmark"
+	"github.com/ilaziness/vela/internal/command"
 	"github.com/ilaziness/vela/internal/config"
 	"github.com/ilaziness/vela/internal/database"
 	"github.com/ilaziness/vela/internal/i18n"
@@ -73,6 +74,10 @@ type Controller struct {
 	store       *config.Store
 	db          *database.Database
 	agent       *agent.Service
+	commands    *command.Service
+	// cmdLib caches command.Service.All for the session side panel so
+	// the view does not hit SQLite every frame.
+	cmdLib map[string][]command.Info
 
 	// perf holds per-session performance polling state, keyed by
 	// sessID. Owned by perf.go; started/stopped from the tool rail.
@@ -493,6 +498,7 @@ func (c *Controller) markDisconnected(w *gui.Window, sessID string) {
 		tab.SFTPOpen = false
 		tab.TransferOpen = false
 		tab.TunnelOpen = false
+		tab.CommandsOpen = false
 	}
 	delete(st.SFTP, sessID)
 	// The SSH session is already dead: discard unsaved edits and

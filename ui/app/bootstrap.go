@@ -195,6 +195,7 @@ func Bootstrap(commandsLoader command.LocaleLoader) (*Runtime, error) {
 		_, err := stdin.Write([]byte(cmd + ending))
 		return err
 	})
+	ctrl.SetCommands(commands)
 
 	upd := updater.NewManager(logger, buildinfo.Version, updater.NewGitHub())
 

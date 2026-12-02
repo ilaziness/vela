@@ -16,15 +16,22 @@ const (
 	PanelPerf PanelKind = iota
 	PanelTunnel
 	PanelTransfer
+	PanelCommands
 )
 
 // TogglePanel flips one side panel for a tab. Opening a panel closes
 // whichever of the others was open. Closing the perf panel only hides
 // it; the background poller keeps sampling until DropPerf.
+//
+// Perf/tunnel/transfer require a connected SSH session. Commands is
+// available for any connected session protocol.
 func (c *Controller) TogglePanel(w *gui.Window, tabID string, kind PanelKind) {
 	st := gui.State[State](w)
 	tab := st.TabByID(tabID)
-	if tab == nil || tab.Kind != TabSession || tab.SessID == "" || tab.Protocol != termio.ProtocolSSH {
+	if tab == nil || tab.Kind != TabSession || tab.SessID == "" {
+		return
+	}
+	if kind != PanelCommands && tab.Protocol != termio.ProtocolSSH {
 		return
 	}
 	switch kind {
@@ -36,6 +43,7 @@ func (c *Controller) TogglePanel(w *gui.Window, tabID string, kind PanelKind) {
 		tab.PerfOpen = true
 		tab.TunnelOpen = false
 		tab.TransferOpen = false
+		tab.CommandsOpen = false
 		c.StartPerf(w, tab.SessID)
 	case PanelTunnel:
 		if tab.TunnelOpen {
@@ -45,6 +53,7 @@ func (c *Controller) TogglePanel(w *gui.Window, tabID string, kind PanelKind) {
 		tab.TunnelOpen = true
 		tab.PerfOpen = false
 		tab.TransferOpen = false
+		tab.CommandsOpen = false
 		if tab.BookmarkID != "" {
 			c.refreshTunnelRules(w, tab.BookmarkID)
 		}
@@ -56,6 +65,17 @@ func (c *Controller) TogglePanel(w *gui.Window, tabID string, kind PanelKind) {
 		tab.TransferOpen = true
 		tab.PerfOpen = false
 		tab.TunnelOpen = false
+		tab.CommandsOpen = false
 		c.refreshTransfers(w, tab.SessID)
+	case PanelCommands:
+		if tab.CommandsOpen {
+			tab.CommandsOpen = false
+			return
+		}
+		tab.CommandsOpen = true
+		tab.PerfOpen = false
+		tab.TunnelOpen = false
+		tab.TransferOpen = false
+		c.RefreshCommandsLibrary()
 	}
 }

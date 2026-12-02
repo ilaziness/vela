@@ -85,6 +85,10 @@ type Tab struct {
 	// TunnelOpen remembers whether this tab's tunnel panel is shown
 	// on the right-side tool rail.
 	TunnelOpen bool
+	// CommandsOpen remembers whether this tab's command library panel
+	// is shown on the right-side tool rail. Available for every
+	// connected session protocol, not only SSH.
+	CommandsOpen bool
 	// BookmarkID scopes persisted tunnel rules for this session: set
 	// when the tab was dialed from a saved bookmark, empty for quick
 	// connects (whose tunnels stay temporary).

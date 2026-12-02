@@ -4,6 +4,7 @@ import (
 	"github.com/go-gui-org/go-gui/gui"
 
 	"github.com/ilaziness/vela/internal/i18n"
+	"github.com/ilaziness/vela/internal/termio"
 	"github.com/ilaziness/vela/ui/app"
 	"github.com/ilaziness/vela/ui/layout"
 )
@@ -18,6 +19,7 @@ const (
 
 // Tool IDs for the right-side per-tab rail.
 const (
+	toolCommands = "commands"
 	toolSFTP     = "sftp"
 	toolPerf     = "perf"
 	toolTunnel   = "tunnel"
@@ -25,11 +27,16 @@ const (
 )
 
 // TabRail is the right-side tool strip bound to the active live
-// session tab, top to bottom: sftp | performance | tunnel | transfer
-// list.
+// session tab. Commands is available for every protocol; SFTP /
+// performance / tunnel / transfer stay SSH-only.
 func TabRail(ctrl *app.Controller, tab *app.Tab) gui.View {
 	th := gui.CurrentTheme()
-	perfOpen := tab.PerfOpen
+	isSSH := tab.Protocol == termio.ProtocolSSH
+
+	commandsBtn := toolBtn(toolCommands, gui.IconCode, i18n.T("shell.tools.commands"), th, tab.CommandsOpen, func(ctx gui.EventCtx) {
+		ctx.Consume()
+		ctrl.TogglePanel(ctx.Window, tab.ID, app.PanelCommands)
+	})
 
 	// The SFTP toggle only exists for connected SSH sessions; other
 	// tabs keep the slot empty rather than showing a dead button.
@@ -41,23 +48,31 @@ func TabRail(ctrl *app.Controller, tab *app.Tab) gui.View {
 		})
 	}
 
-	// The three side panels share the stage width, so TogglePanel
-	// keeps at most one of them open per tab.
-	perfBtn := toolBtn(toolPerf, gui.IconActivity, i18n.T("shell.tools.perf"), th, perfOpen, func(ctx gui.EventCtx) {
-		ctx.Consume()
-		ctrl.TogglePanel(ctx.Window, tab.ID, app.PanelPerf)
-	})
+	var sshTools []gui.View
+	if isSSH {
+		// The three SSH side panels share the stage width, so
+		// TogglePanel keeps at most one of them open per tab.
+		sshTools = []gui.View{
+			toolBtn(toolPerf, gui.IconActivity, i18n.T("shell.tools.perf"), th, tab.PerfOpen, func(ctx gui.EventCtx) {
+				ctx.Consume()
+				ctrl.TogglePanel(ctx.Window, tab.ID, app.PanelPerf)
+			}),
+			toolBtn(toolTunnel, gui.IconPlug, i18n.T("shell.tools.tunnel"), th, tab.TunnelOpen, func(ctx gui.EventCtx) {
+				ctx.Consume()
+				ctrl.TogglePanel(ctx.Window, tab.ID, app.PanelTunnel)
+			}),
+			toolBtn(toolTransfer, gui.IconListTask, i18n.T("shell.tools.transfer"), th, tab.TransferOpen, func(ctx gui.EventCtx) {
+				ctx.Consume()
+				ctrl.TogglePanel(ctx.Window, tab.ID, app.PanelTransfer)
+			}),
+		}
+	}
 
-	tunnelBtn := toolBtn(toolTunnel, gui.IconPlug, i18n.T("shell.tools.tunnel"), th, tab.TunnelOpen, func(ctx gui.EventCtx) {
-		ctx.Consume()
-		ctrl.TogglePanel(ctx.Window, tab.ID, app.PanelTunnel)
-	})
-
-	// The transfer list opens the transfer panel.
-	transferBtn := toolBtn(toolTransfer, gui.IconListTask, i18n.T("shell.tools.transfer"), th, tab.TransferOpen, func(ctx gui.EventCtx) {
-		ctx.Consume()
-		ctrl.TogglePanel(ctx.Window, tab.ID, app.PanelTransfer)
-	})
+	content := []gui.View{commandsBtn}
+	if sftpBtn != nil {
+		content = append(content, sftpBtn)
+	}
+	content = append(content, sshTools...)
 
 	return gui.Column(layout.Flush(gui.ContainerCfg{
 		ID:      "tool-rail",
@@ -72,12 +87,7 @@ func TabRail(ctrl *app.Controller, tab *app.Tab) gui.View {
 				Spacing: gui.SpacingTight,
 				Padding: gui.NewPadding(4, 0, 4, 0),
 				HAlign:  gui.HAlignCenter,
-				Content: []gui.View{
-					sftpBtn,
-					perfBtn,
-					tunnelBtn,
-					transferBtn,
-				},
+				Content: content,
 			})),
 		},
 	}))

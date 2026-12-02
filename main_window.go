@@ -100,6 +100,7 @@ func newWindowDeps(rt *app.Runtime, guiApp *gui.App) *windowDeps {
 					rt.Logger.Warn("reload builtin commands failed",
 						zap.String("language", lang), zap.Error(err))
 				}
+				rt.Ctrl.RefreshCommandsLibrary()
 			},
 		},
 		Bookmarks: &bookmarks.Deps{

@@ -51,39 +51,46 @@ func mainPane(w *gui.Window, ctrl *app.Controller, st *app.State) gui.View {
 		body = session.FormHost(w, ctrl, tab)
 	}
 
-	// [terminal] [perf panel?] [transfer panel?] | [tool rail?] — the rail belongs to a
-	// live SSH session tab and appears only once it has connected;
-	// every tool it offers (sftp, perf, tunnel, transfers) is
-	// SSH-only, so serial sessions get no rail. The SFTP panel stacks
+	// [terminal] [side panel?] | [tool rail?] — the rail belongs to any
+	// live connected session. Commands is protocol-agnostic; sftp /
+	// perf / tunnel / transfers stay SSH-only. The SFTP panel stacks
 	// over the whole stage; the rail and tab bar stay visible and the
 	// terminal keeps running underneath.
-	if tab != nil && tab.Kind == app.TabSession && tab.SessID != "" && tab.Protocol == termio.ProtocolSSH {
+	if tab != nil && tab.Kind == app.TabSession && tab.SessID != "" {
 		stage := body
-		if tab.PerfOpen {
+		if tab.Protocol == termio.ProtocolSSH {
+			if tab.PerfOpen {
+				stage = gui.Row(flush(gui.ContainerCfg{
+					Sizing:  gui.FillFill,
+					Content: []gui.View{stage, session.PerfPanel(w, ctrl, tab)},
+				}))
+			}
+			if tab.TunnelOpen {
+				stage = gui.Row(flush(gui.ContainerCfg{
+					Sizing:  gui.FillFill,
+					Content: []gui.View{stage, tunnelui.TunnelPanel(ctrl, tab)},
+				}))
+			}
+			if tab.TransferOpen {
+				stage = gui.Row(flush(gui.ContainerCfg{
+					Sizing:  gui.FillFill,
+					Content: []gui.View{stage, transferui.TransferPanel(ctrl, tab)},
+				}))
+			}
+			if tab.SFTPOpen {
+				stage = gui.Stack(flush(gui.ContainerCfg{
+					Sizing: gui.FillFill,
+					Content: []gui.View{
+						stage,
+						sftpui.View(w, ctrl, tab),
+					},
+				}))
+			}
+		}
+		if tab.CommandsOpen {
 			stage = gui.Row(flush(gui.ContainerCfg{
 				Sizing:  gui.FillFill,
-				Content: []gui.View{stage, session.PerfPanel(w, ctrl, tab)},
-			}))
-		}
-		if tab.TunnelOpen {
-			stage = gui.Row(flush(gui.ContainerCfg{
-				Sizing:  gui.FillFill,
-				Content: []gui.View{stage, tunnelui.TunnelPanel(ctrl, tab)},
-			}))
-		}
-		if tab.TransferOpen {
-			stage = gui.Row(flush(gui.ContainerCfg{
-				Sizing:  gui.FillFill,
-				Content: []gui.View{stage, transferui.TransferPanel(ctrl, tab)},
-			}))
-		}
-		if tab.SFTPOpen {
-			stage = gui.Stack(flush(gui.ContainerCfg{
-				Sizing: gui.FillFill,
-				Content: []gui.View{
-					stage,
-					sftpui.View(w, ctrl, tab),
-				},
+				Content: []gui.View{stage, session.CommandsPanel(ctrl, tab)},
 			}))
 		}
 		body = gui.Row(flush(gui.ContainerCfg{

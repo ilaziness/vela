@@ -16,8 +16,15 @@ func sshSessionTab() Tab {
 	}
 }
 
-// The three side panels share the stage width, so opening one must
-// close the others; toggling the open one closes it.
+func serialSessionTab() Tab {
+	return Tab{
+		ID: "t1", Kind: TabSession, Title: "COM1",
+		SessID: "s1", Status: TabStatusConnected, Protocol: termio.ProtocolSerial,
+	}
+}
+
+// The side panels share the stage width, so opening one must close the
+// others; toggling the open one closes it.
 func TestTogglePanelExclusive(t *testing.T) {
 	st := &State{
 		ActiveTab: "t1",
@@ -29,28 +36,35 @@ func TestTogglePanelExclusive(t *testing.T) {
 
 	c.TogglePanel(w, "t1", PanelTunnel)
 	tab := st.TabByID("t1")
-	if !tab.TunnelOpen || tab.PerfOpen || tab.TransferOpen {
+	if !tab.TunnelOpen || tab.PerfOpen || tab.TransferOpen || tab.CommandsOpen {
 		t.Fatalf("after tunnel: %+v", *tab)
 	}
 
 	// Opening perf closes tunnel.
 	c.TogglePanel(w, "t1", PanelPerf)
 	tab = st.TabByID("t1")
-	if !tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen {
+	if !tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen || tab.CommandsOpen {
 		t.Fatalf("after perf: %+v", *tab)
 	}
 
 	// Opening transfer closes perf and tunnel stays closed.
 	c.TogglePanel(w, "t1", PanelTransfer)
 	tab = st.TabByID("t1")
-	if tab.PerfOpen || tab.TunnelOpen || !tab.TransferOpen {
+	if tab.PerfOpen || tab.TunnelOpen || !tab.TransferOpen || tab.CommandsOpen {
 		t.Fatalf("after transfer: %+v", *tab)
 	}
 
+	// Opening commands closes transfer.
+	c.TogglePanel(w, "t1", PanelCommands)
+	tab = st.TabByID("t1")
+	if tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen || !tab.CommandsOpen {
+		t.Fatalf("after commands: %+v", *tab)
+	}
+
 	// Toggling the open panel closes it.
-	c.TogglePanel(w, "t1", PanelTransfer)
-	if tab = st.TabByID("t1"); tab.TransferOpen || tab.PerfOpen || tab.TunnelOpen {
-		t.Fatalf("after transfer close: %+v", *tab)
+	c.TogglePanel(w, "t1", PanelCommands)
+	if tab = st.TabByID("t1"); tab.CommandsOpen || tab.TransferOpen || tab.PerfOpen || tab.TunnelOpen {
+		t.Fatalf("after commands close: %+v", *tab)
 	}
 }
 
@@ -124,9 +138,39 @@ func TestTogglePanelRejectsNonSession(t *testing.T) {
 
 	c.TogglePanel(w, "t1", PanelTunnel)
 	c.TogglePanel(w, "t2", PanelTunnel)
+	c.TogglePanel(w, "t1", PanelCommands)
+	c.TogglePanel(w, "t2", PanelCommands)
 	for _, tab := range st.Tabs {
-		if tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen {
+		if tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen || tab.CommandsOpen {
 			t.Fatalf("panel opened on ineligible tab: %+v", tab)
 		}
+	}
+}
+
+// Serial sessions may open the commands panel but not SSH-only panels.
+func TestTogglePanelCommandsOnSerial(t *testing.T) {
+	st := &State{
+		ActiveTab: "t1",
+		Tabs:      []Tab{serialSessionTab()},
+	}
+	w := newTestWindow(t, st)
+	c := &Controller{logger: zap.NewNop()}
+
+	c.TogglePanel(w, "t1", PanelPerf)
+	c.TogglePanel(w, "t1", PanelTunnel)
+	c.TogglePanel(w, "t1", PanelTransfer)
+	tab := st.TabByID("t1")
+	if tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen {
+		t.Fatalf("SSH panels opened on serial: %+v", *tab)
+	}
+
+	c.TogglePanel(w, "t1", PanelCommands)
+	tab = st.TabByID("t1")
+	if !tab.CommandsOpen {
+		t.Fatal("expected commands panel open on serial session")
+	}
+	c.TogglePanel(w, "t1", PanelCommands)
+	if tab = st.TabByID("t1"); tab.CommandsOpen {
+		t.Fatal("expected commands panel closed after toggle")
 	}
 }
