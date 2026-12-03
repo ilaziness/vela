@@ -172,10 +172,11 @@ go build -trimpath -ldflags "-s -w" -o ./bin/Vela . #linux
 
 ### UI 无头验证（改界面必须出图 + 量几何）
 
-go-gui 自带软件渲染后端，可以在没有窗口、没有事件循环的情况下把任意 View 渲染成 PNG，并读出真实布局几何。用临时 `*_test.go` 驱动，验证完删除，不要提交。
+go-gui 自带软件渲染后端，可以在没有窗口、没有事件循环的情况下把任意 View 渲染成 PNG，并读出真实布局几何。对应 `*_test.go` 作为长期回归测试保留并提交；`RenderToPNG` 生成的预览图只用于本地核对，不要提交到仓库。
 
 ```go
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/go-gui-org/go-gui/gui"
@@ -189,7 +190,8 @@ func TestShot(t *testing.T) {
 		OnInit: func(w *gui.Window) { w.SetView(view) },
 	})
 	// 跑一帧并出图：同时装上软件字体系统，布局用的就是真实字体度量
-	if err := soft.RenderToPNG(win, 2, "shot.png"); err != nil {
+	png := filepath.Join(t.TempDir(), "shot.png")
+	if err := soft.RenderToPNG(win, 2, png); err != nil {
 		t.Fatal(err)
 	}
 	// 量几何：叶子 ID → 有效 ID → Shape 的 x/y/w/h
@@ -206,8 +208,8 @@ func TestShot(t *testing.T) {
 - `gui.NewTestWindow` 自己注册 cleanup，不需要 `soft.Release`；窗口没有 backend，`TestClick` / `TestFocus` / `TestScroll` 等动作可以在这里驱动状态后重新出图。
 - 中文文案先 `i18n.SetLanguage("zh-CN")`；渲染 AI 面板这类 View 直接构造 `*app.State`（如 `AgentChat`、`AgentExpanded`）传进去，不需要真 Controller。
 - 用 2 倍缩放出图（`RenderToPNG(win, 2, …)`）复核观感；判断内边距、高度、对齐要拿 `Shape` 的数字做前后对比，不要肉眼估。
-- 字体来自宿主机字体目录，所以**不要**提交 PNG 或像素级 golden；需要长期回归就断言几何与文本。
-- 临时脚本与图片用完删掉（给人看的对比图放仓库外或根目录，附在回复里），不要留在 diff 中。
+- 字体来自宿主机字体目录，所以**不要**提交 PNG 或像素级 golden；长期回归靠 `*_test.go` 断言几何与文本。
+- 预览图写到 `t.TempDir()`（自动清理）或仓库外/根目录给人看的对比图；PNG 用完可删、不要留在 diff 中。`*_test.go` 本身要保留。
 
 ---
 
