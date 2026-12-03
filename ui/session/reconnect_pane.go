@@ -24,7 +24,6 @@ func ReconnectPane(w *gui.Window, ctrl *app.Controller, tab *app.Tab) gui.View {
 // status and error, and reconnects just that slot.
 func paneReconnectView(w *gui.Window, ctrl *app.Controller, tab *app.Tab, idx int) gui.View {
 	th := gui.CurrentTheme()
-	st := gui.State[app.State](w)
 	tab.EnsurePanes()
 	status := tab.Status
 	connErr := tab.ConnErr
@@ -57,7 +56,7 @@ func paneReconnectView(w *gui.Window, ctrl *app.Controller, tab *app.Tab, idx in
 		Variant:  gui.ButtonPrimary,
 		Label:    i18n.T("shell.session.reconnect"),
 		Sizing:   gui.FitFit,
-		Disabled: connecting || st.Busy,
+		Disabled: connecting,
 		OnClick: func(ctx gui.EventCtx) {
 			ctx.Consume()
 			ctrl.ReconnectPane(ctx.Window, tabID, idx)

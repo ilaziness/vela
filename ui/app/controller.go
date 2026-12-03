@@ -50,9 +50,9 @@ type Controller struct {
 	termThemeItems []string
 	onClose        func()
 
-	// reconnect remembers how each session tab was dialed so the tab can
-	// dial again after a drop. Keyed by tab id; secrets stay in memory
-	// only and are dropped when the tab closes.
+	// reconnect remembers how each pane was dialed so it can dial again
+	// after a drop. Keyed by paneKey (tabID#idx); secrets stay in memory
+	// only and are dropped when the pane/tab closes.
 	reconnect map[string]reconnectReq
 	// paneLoc maps a live sessID to its (tab, pane) slot so click-to-
 	// focus and disconnect handling resolve panes in O(1).
@@ -105,6 +105,17 @@ type Controller struct {
 	// may run at a time or a late completion would dismiss another op's
 	// dialog.
 	remoteOpRunning bool
+
+	// dialGen tracks in-flight dial generations keyed by paneKey so a
+	// close-mid-dial completion cannot attach to a recycled slot.
+	dialGen map[string]uint64
+	// vaultUnlocking is true while the unlock dialog is open; further
+	// bookmark clicks only queue Connecting tabs in vaultWaiting.
+	vaultUnlocking bool
+	vaultWaiting   map[string]string // paneKey → bookmark id
+	// formTesting disables connect-form actions during Test without
+	// touching State.Busy (which is reserved for document ops).
+	formTesting bool
 }
 
 // reconnectReq is how a session tab reached its session: either a
@@ -127,17 +138,19 @@ func NewController(hub *termio.Hub, registry *protocol.Registry, logger *zap.Log
 		logger = zap.NewNop()
 	}
 	return &Controller{
-		hub:        hub,
-		registry:   registry,
-		logger:     logger,
-		terms:      make(map[string]*term.Term),
-		termCfg:    config.Default().Terminal,
-		termTheme:  defaultTermTheme(),
-		reconnect:  make(map[string]reconnectReq),
-		paneLoc:    make(map[string]paneRef),
-		transfers:  make(map[string][]transfer.ProgressData),
-		edits:      newEditBook(),
-		shutdownCh: make(chan struct{}),
+		hub:          hub,
+		registry:     registry,
+		logger:       logger,
+		terms:        make(map[string]*term.Term),
+		termCfg:      config.Default().Terminal,
+		termTheme:    defaultTermTheme(),
+		reconnect:    make(map[string]reconnectReq),
+		paneLoc:      make(map[string]paneRef),
+		transfers:    make(map[string][]transfer.ProgressData),
+		edits:        newEditBook(),
+		shutdownCh:   make(chan struct{}),
+		dialGen:      make(map[string]uint64),
+		vaultWaiting: make(map[string]string),
 	}
 }
 
@@ -205,25 +218,39 @@ func (c *Controller) Test(draft protocol.Draft) {
 	c.runConnect(draft, true)
 }
 
-// Busy implements protocol.Bus.
+// Busy implements protocol.Bus for connect forms: true while this
+// window's active connect form is dialing or a form Test is in flight.
+// Document ops (settings/bookmark edit) use State.Busy separately and
+// must not freeze connect actions.
 func (c *Controller) Busy() (bool, string) {
+	c.mu.Lock()
+	testing := c.formTesting
+	c.mu.Unlock()
+	if testing {
+		return true, "test"
+	}
 	w := c.Window()
 	if w == nil {
 		return false, ""
 	}
-	st := gui.State[State](w)
-	return st.Busy, st.BusyOp
+	tab := gui.State[State](w).Active()
+	if tab != nil && tab.Kind == TabConnect && tab.Status == TabStatusConnecting {
+		return true, "connect"
+	}
+	return false, ""
 }
 
 // dialFailed restores the dial target after a failed dial or attach,
-// and logs the cause. A pane that had a reconnect request goes back to
-// red so its reconnect button works again; a fresh slot goes back to
-// grey so it can be dialed again.
-func (c *Controller) dialFailed(w *gui.Window, target paneRef, err error) {
+// and logs the cause. When req identifies how to retry, it is stored
+// and a session pane becomes Disconnected so ReconnectPane works. A
+// connect form stays a form (Idle) so the user can edit and retry.
+func (c *Controller) dialFailed(w *gui.Window, target paneRef, err error, req reconnectReq) {
 	if err != nil {
-		c.logger.Warn("dial failed", zap.String("target", paneKey(target.tabID, target.pane)), zap.Error(err))
+		c.logger.Warn("dial failed", zap.String("target", dialKey(target)), zap.Error(err))
 	}
 	st := gui.State[State](w)
+	hasReq := req.bookmarkID != "" || req.draft.Protocol != ""
+
 	if target.pane >= 0 {
 		tab := st.TabByID(target.tabID)
 		if tab == nil {
@@ -233,10 +260,25 @@ func (c *Controller) dialFailed(w *gui.Window, target paneRef, err error) {
 		if target.pane >= len(tab.Panes) {
 			return
 		}
+		if err != nil && hasReq {
+			c.mu.Lock()
+			c.reconnect[paneKey(tab.ID, target.pane)] = req
+			c.mu.Unlock()
+			if req.label != "" {
+				tab.Panes[target.pane].Label = req.label
+			}
+			if req.bookmarkID != "" {
+				tab.Panes[target.pane].BookmarkID = req.bookmarkID
+			}
+			if req.draft.Protocol != "" {
+				tab.Panes[target.pane].Protocol = req.draft.Protocol
+			}
+		}
 		c.restorePaneAfterDial(tab, target.pane, err)
 		tab.SyncActive()
 		return
 	}
+
 	tab := st.TabByID(target.tabID)
 	if tab == nil {
 		return
@@ -244,15 +286,29 @@ func (c *Controller) dialFailed(w *gui.Window, target paneRef, err error) {
 	if tab.Kind == TabSession {
 		tab.EnsurePanes()
 		for i := range tab.Panes {
-			if tab.Panes[i].Status == TabStatusConnecting {
-				tab.Panes[i].Status = TabStatusDisconnected
-				tab.Panes[i].ConnErr = errtext.Text(err)
-				break
+			if tab.Panes[i].Status != TabStatusConnecting {
+				continue
 			}
+			if err != nil && hasReq {
+				c.mu.Lock()
+				c.reconnect[paneKey(tab.ID, i)] = req
+				c.mu.Unlock()
+				if req.label != "" {
+					tab.Panes[i].Label = req.label
+				}
+				if req.bookmarkID != "" {
+					tab.Panes[i].BookmarkID = req.bookmarkID
+				}
+			}
+			c.restorePaneAfterDial(tab, i, err)
+			break
 		}
 		tab.SyncActive()
 		return
 	}
+
+	// Connect form tab: keep the draft so the user can edit and retry.
+	// In-tab reconnect is for session panes; the form itself is the retry UI.
 	tab.Status = TabStatusIdle
 	tab.ConnErr = ""
 }
@@ -267,36 +323,22 @@ func (c *Controller) runConnect(draft protocol.Draft, testOnly bool) {
 		c.toast(gui.ToastError, "", i18n.T("shell.connect.protocol_unavailable"))
 		return
 	}
-	op := "connect"
-	if testOnly {
-		op = "test"
-	}
-	// OnClick is on the UI thread — set Busy here so the next frame
-	// shows loading and a second click is ignored.
 	st := gui.State[State](w)
-	if st.Busy {
-		return
-	}
-	st.Busy = true
-	st.BusyOp = op
 
-	// Capture the dial target now: by the time the dial returns the
-	// user may have switched tabs, and the session must land where it
-	// was started from.
-	target := paneRef{pane: -1}
-	if !testOnly {
-		target = dialPaneTarget(st)
-		markDialTarget(st, target)
-	}
-
-	go func() {
-		ctx := context.Background()
-		if testOnly {
-			err := entry.Connect.Test(ctx, draft)
+	if testOnly {
+		c.mu.Lock()
+		if c.formTesting {
+			c.mu.Unlock()
+			return
+		}
+		c.formTesting = true
+		c.mu.Unlock()
+		go func() {
+			err := entry.Connect.Test(context.Background(), draft)
 			w.QueueCommand(func(w *gui.Window) {
-				st := gui.State[State](w)
-				st.Busy = false
-				st.BusyOp = ""
+				c.mu.Lock()
+				c.formTesting = false
+				c.mu.Unlock()
 				if err != nil {
 					w.Toast(gui.ToastCfg{Body: errtext.Text(err), Severity: gui.ToastError, Duration: 4 * time.Second})
 					return
@@ -307,27 +349,49 @@ func (c *Controller) runConnect(draft protocol.Draft, testOnly bool) {
 					Duration: 3 * time.Second,
 				})
 			})
+		}()
+		return
+	}
+
+	// Capture the dial target now: by the time the dial returns the
+	// user may have switched tabs, and the session must land where it
+	// was started from.
+	target := dialPaneTarget(st)
+	if tab := st.TabByID(target.tabID); tab != nil {
+		if tab.Kind == TabConnect && tab.Status == TabStatusConnecting {
 			return
 		}
-		sess, err := entry.Connect.Connect(ctx, draft)
-		if err != nil {
-			w.QueueCommand(func(w *gui.Window) {
-				st := gui.State[State](w)
-				st.Busy = false
-				st.BusyOp = ""
-				c.dialFailed(w, target, err)
-				w.Toast(gui.ToastCfg{Body: errtext.Text(err), Severity: gui.ToastError, Duration: 4 * time.Second})
-			})
-			return
+		if target.pane >= 0 {
+			tab.EnsurePanes()
+			if target.pane < len(tab.Panes) && tab.Panes[target.pane].Status == TabStatusConnecting {
+				return
+			}
 		}
-		req := reconnectReq{draft: draft}
+	}
+	markDialTarget(st, target)
+	key := dialKey(target)
+	gen := c.beginDial(key)
+	req := reconnectReq{draft: draft}
+
+	go func() {
+		sess, err := entry.Connect.Connect(context.Background(), draft)
 		w.QueueCommand(func(w *gui.Window) {
+			if !c.dialMatches(key, gen) {
+				if sess != nil {
+					_ = sess.Close()
+					c.hub.Unregister(sess.ID())
+				}
+				return
+			}
+			if err != nil {
+				c.dialFailed(w, target, err, req)
+				c.toastDialErr(w, target, err)
+				return
+			}
 			st := gui.State[State](w)
-			st.Busy = false
-			st.BusyOp = ""
 			if err := c.attachSession(w, st, sess, target, req); err != nil {
-				c.dialFailed(w, target, err)
-				w.Toast(gui.ToastCfg{Body: errtext.Text(err), Severity: gui.ToastError, Duration: 4 * time.Second})
+				c.dialFailed(w, target, err, req)
+				c.toastDialErr(w, target, err)
 				_ = sess.Close()
 				c.hub.Unregister(sess.ID())
 				return
@@ -442,7 +506,6 @@ func (c *Controller) attachSession(w *gui.Window, st *State, sess termio.Session
 	tab.Draft = protocol.Draft{}
 	tab.ActivePane = idx
 	tab.SFTPOpen = false
-	st.ActiveTab = tab.ID
 	tab.SyncActive()
 
 	c.mu.Lock()
@@ -450,7 +513,11 @@ func (c *Controller) attachSession(w *gui.Window, st *State, sess termio.Session
 	c.paneLoc[sess.ID()] = paneRef{tabID: tabID, pane: idx}
 	c.mu.Unlock()
 
-	c.focusActiveTerm(st)
+	// Parallel dials must not yank the user off another tab when a
+	// background connect finishes. Focus only if they are still here.
+	if st.ActiveTab == tab.ID {
+		c.focusActiveTerm(st)
+	}
 	return nil
 }
 
@@ -588,20 +655,27 @@ func (c *Controller) closeTabNow(w *gui.Window, tabID string) {
 	var sessIDs []string
 	paneCount := 0
 	if tab != nil {
-		tab.EnsurePanes()
-		paneCount = len(tab.Panes)
-		for i := range tab.Panes {
-			if tab.Panes[i].SessID != "" {
-				sessIDs = append(sessIDs, tab.Panes[i].SessID)
+		if tab.Kind == TabSession {
+			tab.EnsurePanes()
+			paneCount = len(tab.Panes)
+			for i := range tab.Panes {
+				if tab.Panes[i].SessID != "" {
+					sessIDs = append(sessIDs, tab.Panes[i].SessID)
+				}
 			}
 		}
 	}
 	st.RemoveTab(tabID)
-	// Forget how each pane dialed: the saved drafts may hold passwords.
-	c.mu.Lock()
-	for i := 0; i < paneCount; i++ {
-		delete(c.reconnect, paneKey(tabID, i))
+	// Invalidate in-flight dials and forget reconnect drafts (passwords).
+	// Connect-form dials use tabID#0 even though EnsurePanes is a no-op
+	// for TabConnect (paneCount == 0).
+	if paneCount == 0 {
+		c.cancelDial(paneKey(tabID, 0))
 	}
+	for i := 0; i < paneCount; i++ {
+		c.cancelDial(paneKey(tabID, i))
+	}
+	c.mu.Lock()
 	for _, sessID := range sessIDs {
 		delete(c.paneLoc, sessID)
 	}

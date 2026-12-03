@@ -18,6 +18,7 @@ const connectFormMaxWidth float32 = 480
 func FormHost(w *gui.Window, ctrl *app.Controller, tab *app.Tab) gui.View {
 	th := gui.CurrentTheme()
 	st := gui.State[app.State](w)
+	formBusy, _ := ctrl.Busy()
 	reg := ctrl.Registry()
 	entries := reg.Entries()
 	opts := make([]gui.SegmentOption, 0, len(entries))
@@ -79,7 +80,7 @@ func FormHost(w *gui.Window, ctrl *app.Controller, tab *app.Tab) gui.View {
 						ID:       "connect-play-recording-" + tab.ID,
 						Variant:  gui.ButtonGhost,
 						Label:    i18n.T("terminal.play_recording"),
-						Disabled: st.Busy,
+						Disabled: st.Busy || formBusy,
 						OnClick: func(ctx gui.EventCtx) {
 							ctx.Consume()
 							ctrl.ShowRecordingPicker(ctx.Window, tab.ID)

@@ -112,42 +112,118 @@ func (c *Controller) TestBookmark(b bookmark.Bookmark, ctxKey string, onDone fun
 	}()
 }
 
-// ConnectBookmark unlocks the vault if needed, dials the bookmark, and attaches a session tab.
-// It reuses the active connect form tab when there is one.
+// ConnectBookmark opens a new Connecting session tab immediately, then
+// dials the bookmark. Multiple clicks run in parallel; the tab shows
+// progress and in-tab errors without waiting for dial success.
 func (c *Controller) ConnectBookmark(w *gui.Window, id string) {
 	if id == "" {
 		return
 	}
-	target := dialPaneTarget(gui.State[State](w))
+	target := c.openConnectingBookmarkTab(w, id)
 	c.beginBookmarkConnect(w, target, id)
 }
 
-// beginBookmarkConnect is the shared vault gate + dial entry for bookmarks.
-// target is the pane slot the session should land in.
+// openConnectingBookmarkTab creates a fresh single-pane session tab in
+// Connecting state for a tree click. It never reuses a form or an
+// existing pane — each click is a new connection attempt.
+func (c *Controller) openConnectingBookmarkTab(w *gui.Window, id string) paneRef {
+	st := gui.State[State](w)
+	label, proto := c.lookupBookmarkMeta(w, id)
+	st.tabSeq++
+	tabID := "tab-sess-" + itoa(st.tabSeq)
+	tab := Tab{
+		ID:         tabID,
+		Kind:       TabSession,
+		Layout:     LayoutSingle,
+		ActivePane: 0,
+		RatioMain:  0.5,
+		RatioSub:   0.5,
+		Panes: []Pane{{
+			Status:     TabStatusConnecting,
+			Label:      label,
+			Protocol:   proto,
+			BookmarkID: id,
+		}},
+	}
+	tab.SyncActive()
+	st.Tabs = append(st.Tabs, tab)
+	c.ActivateTab(w, tabID)
+	return paneRef{tabID: tabID, pane: 0}
+}
+
+// lookupBookmarkMeta resolves a tab title and protocol for a bookmark
+// without unlocking secrets. Prefers the in-memory groups list; falls
+// back to a masked DB read.
+func (c *Controller) lookupBookmarkMeta(w *gui.Window, id string) (string, termio.Protocol) {
+	st := gui.State[State](w)
+	for _, g := range st.BookmarkGroups {
+		if g == nil {
+			continue
+		}
+		for i := range g.Bookmarks {
+			b := &g.Bookmarks[i]
+			if b.ID != id {
+				continue
+			}
+			proto, _ := termio.ParseProtocol(b.Protocol)
+			return bookmarkTabLabel(b), proto
+		}
+	}
+	c.mu.Lock()
+	svc := c.bookmarks
+	c.mu.Unlock()
+	if svc == nil {
+		return "", ""
+	}
+	b, err := svc.GetMasked(id)
+	if err != nil || b == nil {
+		return "", ""
+	}
+	proto, _ := termio.ParseProtocol(b.Protocol)
+	return bookmarkTabLabel(b), proto
+}
+
+// beginBookmarkConnect is the shared vault gate + dial entry for
+// bookmarks. target is the pane slot the session should land in (already
+// Connecting for tree clicks and reconnect).
 func (c *Controller) beginBookmarkConnect(w *gui.Window, target paneRef, id string) {
-	if id == "" {
+	if id == "" || target.tabID == "" {
 		return
 	}
 	st := gui.State[State](w)
-	if st.Busy {
-		return
-	}
 	c.mu.Lock()
 	vault := c.vault
 	store := c.store
 	db := c.db
 	c.mu.Unlock()
 	if vault == nil || store == nil {
+		err := errors.New("bookmark dial is not configured")
+		c.dialFailed(w, target, err, reconnectReq{bookmarkID: id})
+		c.toastDialErr(w, target, err)
 		return
 	}
-	st.Busy = true
-	st.BusyOp = "connect"
 	markDialTarget(st, target)
 
-	clearBusy := func(win *gui.Window) {
-		s := gui.State[State](win)
-		s.Busy = false
-		s.BusyOp = ""
+	// Already unlocked: dial immediately without a dialog.
+	if _, err := vault.Get(); err == nil {
+		c.startBookmarkDial(w, target, id)
+		return
+	}
+
+	key := dialKey(target)
+	c.mu.Lock()
+	if c.vaultWaiting == nil {
+		c.vaultWaiting = make(map[string]string)
+	}
+	c.vaultWaiting[key] = id
+	already := c.vaultUnlocking
+	if !already {
+		c.vaultUnlocking = true
+	}
+	c.mu.Unlock()
+	if already {
+		// Connecting tab is queued; Unlock dialog is already up.
+		return
 	}
 
 	cfg := vaultprompt.UnlockCfg{
@@ -155,11 +231,11 @@ func (c *Controller) beginBookmarkConnect(w *gui.Window, target paneRef, id stri
 		UserDataDir: store.UserDataDir(),
 		Reason:      i18n.T("password.encrypt_decrypt_required"),
 		OnUnlocked: func(win *gui.Window) {
-			go c.runConnectBookmark(win, target, id)
+			c.finishVaultUnlock(win)
 		},
 		OnFail: func(win *gui.Window, err error) {
-			clearBusy(win)
-			c.dialFailed(win, target, err)
+			// Wrong password: dialog stays open (Validate). Toast only —
+			// do not paint the waiting tabs as failed.
 			win.Toast(gui.ToastCfg{
 				Body:     errtext.Text(err),
 				Severity: gui.ToastError,
@@ -167,8 +243,7 @@ func (c *Controller) beginBookmarkConnect(w *gui.Window, target paneRef, id stri
 			})
 		},
 		OnCancel: func(win *gui.Window) {
-			clearBusy(win)
-			c.dialFailed(win, target, nil)
+			c.cancelVaultUnlock(win)
 		},
 	}
 	if vaultcheck.HasEncryptedSecrets(store, db) {
@@ -179,29 +254,117 @@ func (c *Controller) beginBookmarkConnect(w *gui.Window, target paneRef, id stri
 	vaultprompt.Unlock(w, cfg)
 }
 
-func (c *Controller) runConnectBookmark(w *gui.Window, target paneRef, id string) {
+// finishVaultUnlock clears the unlock gate and starts every bookmark
+// dial that was waiting behind the dialog.
+func (c *Controller) finishVaultUnlock(w *gui.Window) {
+	c.mu.Lock()
+	waiting := c.vaultWaiting
+	c.vaultWaiting = nil
+	c.vaultUnlocking = false
+	c.mu.Unlock()
+	for key, id := range waiting {
+		tabID, paneIdx, ok := parsePaneKey(key)
+		if !ok {
+			continue
+		}
+		target := paneRef{tabID: tabID, pane: paneIdx}
+		st := gui.State[State](w)
+		tab := st.TabByID(tabID)
+		if tab == nil {
+			continue
+		}
+		tab.EnsurePanes()
+		if paneIdx < 0 || paneIdx >= len(tab.Panes) {
+			continue
+		}
+		if tab.Panes[paneIdx].Status != TabStatusConnecting {
+			continue
+		}
+		c.startBookmarkDial(w, target, id)
+	}
+}
+
+// cancelVaultUnlock drops every Connecting placeholder that was waiting
+// on the unlock dialog. Reconnect panes (already had a reconnectReq) go
+// back to Disconnected and keep their retry; first-connect tabs created
+// by the tree are removed so cancel does not leave red stubs.
+func (c *Controller) cancelVaultUnlock(w *gui.Window) {
+	c.mu.Lock()
+	waiting := c.vaultWaiting
+	c.vaultWaiting = nil
+	c.vaultUnlocking = false
+	c.mu.Unlock()
+	st := gui.State[State](w)
+	for key := range waiting {
+		tabID, paneIdx, ok := parsePaneKey(key)
+		if !ok {
+			continue
+		}
+		tab := st.TabByID(tabID)
+		if tab == nil {
+			continue
+		}
+		tab.EnsurePanes()
+		if paneIdx < 0 || paneIdx >= len(tab.Panes) {
+			continue
+		}
+		p := tab.Panes[paneIdx]
+		if p.Status != TabStatusConnecting || p.SessID != "" {
+			continue
+		}
+		c.mu.Lock()
+		_, hadReq := c.reconnect[key]
+		if c.dialGen == nil {
+			c.dialGen = make(map[string]uint64)
+		}
+		c.dialGen[key]++
+		c.mu.Unlock()
+		if hadReq {
+			// Reconnect path: keep the tab and its retry request.
+			tab.Panes[paneIdx].Status = TabStatusDisconnected
+			tab.Panes[paneIdx].ConnErr = ""
+			tab.SyncActive()
+			continue
+		}
+		if len(tab.Panes) == 1 {
+			st.RemoveTab(tabID)
+			c.ensureConnectTab(st)
+			continue
+		}
+		tab.Panes[paneIdx] = Pane{Status: TabStatusIdle}
+		tab.SyncActive()
+	}
+	c.focusActiveTerm(st)
+}
+
+// startBookmarkDial runs the bookmark dial on a background goroutine
+// and attaches or fails into the captured pane. gen guards against
+// close-mid-dial races.
+func (c *Controller) startBookmarkDial(w *gui.Window, target paneRef, id string) {
+	key := dialKey(target)
+	gen := c.beginDial(key)
+	go c.runConnectBookmark(w, target, id, key, gen)
+}
+
+func (c *Controller) runConnectBookmark(w *gui.Window, target paneRef, id, key string, gen uint64) {
 	sess, label, err := c.connectBookmarkSync(id)
 	w.QueueCommand(func(win *gui.Window) {
-		st := gui.State[State](win)
-		st.Busy = false
-		st.BusyOp = ""
-		if err != nil {
-			c.dialFailed(win, target, err)
-			win.Toast(gui.ToastCfg{
-				Body:     errtext.Text(err),
-				Severity: gui.ToastError,
-				Duration: 4 * time.Second,
-			})
+		if !c.dialMatches(key, gen) {
+			if sess != nil {
+				_ = sess.Close()
+				c.hub.Unregister(sess.ID())
+			}
 			return
 		}
 		req := reconnectReq{bookmarkID: id, label: label}
-		if err := c.attachSession(win, st, sess, target, req); err != nil {
-			c.dialFailed(win, target, err)
-			win.Toast(gui.ToastCfg{
-				Body:     errtext.Text(err),
-				Severity: gui.ToastError,
-				Duration: 4 * time.Second,
-			})
+		if err != nil {
+			c.dialFailed(win, target, err, req)
+			c.toastDialErr(win, target, err)
+			return
+		}
+		if err := c.attachSession(win, gui.State[State](win), sess, target, req); err != nil {
+			c.dialFailed(win, target, err, req)
+			c.toastDialErr(win, target, err)
 			_ = sess.Close()
 			c.hub.Unregister(sess.ID())
 			return

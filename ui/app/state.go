@@ -136,7 +136,6 @@ type State struct {
 	Tabs           []Tab
 	ActiveTab      string
 	Busy           bool
-	BusyOp         string // "connect" | "test" while Busy
 	SearchQuery    string
 	BookmarkGroups []*bookmark.Group
 	// AgentOpen shows the AI assistant side panel docked on the right edge.

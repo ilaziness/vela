@@ -34,9 +34,12 @@ func paneFillable(p Pane) bool {
 }
 
 // slotBusy reports whether the slot holds state worth preserving
-// across a layout change: a live session or a pending reconnect.
+// across a layout change: a live session, an in-flight dial, or a
+// pending reconnect.
 func slotBusy(p Pane) bool {
-	return p.SessID != "" || p.Status == TabStatusDisconnected
+	return p.SessID != "" ||
+		p.Status == TabStatusDisconnected ||
+		p.Status == TabStatusConnecting
 }
 
 // dialPaneTarget picks where a fresh connect or bookmark dial lands:
@@ -111,7 +114,7 @@ func (c *Controller) resolvePaneTarget(st *State, target paneRef) (*Tab, int, er
 		}
 		tab.EnsurePanes()
 		// SessID=="" is the real gate: Status may be Connecting because
-		// markDialTarget flagged this very dial; Busy serializes dials.
+		// markDialTarget flagged this very dial.
 		if target.pane >= len(tab.Panes) || tab.Panes[target.pane].SessID != "" {
 			return nil, 0, errors.New(i18n.T("pane.target_gone"))
 		}
@@ -119,6 +122,11 @@ func (c *Controller) resolvePaneTarget(st *State, target paneRef) (*Tab, int, er
 	}
 	tab := st.TabByID(target.tabID)
 	if tab == nil {
+		// Empty tabID means "append a new tab". A non-empty id that is
+		// gone was closed mid-dial — do not resurrect a session tab.
+		if target.tabID != "" {
+			return nil, 0, errors.New(i18n.T("pane.target_gone"))
+		}
 		st.tabSeq++
 		st.Tabs = append(st.Tabs, Tab{ID: "tab-sess-" + itoa(st.tabSeq)})
 		tab = &st.Tabs[len(st.Tabs)-1]
@@ -174,10 +182,10 @@ func (c *Controller) activatePaneForSess(w *gui.Window, sessID string) {
 	c.SetActivePane(w, tabID, idx)
 }
 
-// SetPaneLayout rearranges the tab's slots. Busy panes (live sessions
-// and pending reconnects) keep their relative order and fill the new
-// slots first; surplus live sessions each move out to a fresh tab,
-// matching the single-pane collapse behavior.
+// SetPaneLayout rearranges the tab's slots. Busy panes (live sessions,
+// in-flight dials, and pending reconnects) keep their relative order
+// and fill the new slots first; surplus live sessions each move out to
+// a fresh tab, matching the single-pane collapse behavior.
 func (c *Controller) SetPaneLayout(w *gui.Window, tabID string, layout PaneLayout) {
 	st := gui.State[State](w)
 	tab := st.TabByID(tabID)
@@ -204,7 +212,10 @@ func (c *Controller) SetPaneLayout(w *gui.Window, tabID string, layout PaneLayou
 	for j := keepN; j < len(occ); j++ {
 		oldIdx := occ[j]
 		if tab.Panes[oldIdx].SessID == "" {
-			continue // disconnected surplus: its reconnect state is dropped
+			// Disconnected/Connecting surplus: drop reconnect and
+			// invalidate any in-flight dial aimed at this index.
+			c.cancelDial(paneKey(tabID, oldIdx))
+			continue
 		}
 		after = c.spawnPaneTab(st, after, paneKey(tabID, oldIdx), tab.Panes[oldIdx])
 	}
@@ -225,18 +236,51 @@ func (c *Controller) SetPaneLayout(w *gui.Window, tabID string, layout PaneLayou
 	// under the new layout.
 	c.mu.Lock()
 	saved := make(map[int]reconnectReq, oldCount)
+	savedGen := make(map[int]uint64, oldCount)
+	savedWait := make(map[int]string, oldCount)
 	for i := 0; i < oldCount; i++ {
 		k := paneKey(tabID, i)
 		if req, ok := c.reconnect[k]; ok {
 			saved[i] = req
 			delete(c.reconnect, k)
 		}
+		if g, ok := c.dialGen[k]; ok {
+			savedGen[i] = g
+			delete(c.dialGen, k)
+		}
+		if id, ok := c.vaultWaiting[k]; ok {
+			savedWait[i] = id
+			delete(c.vaultWaiting, k)
+		}
 	}
 	tab.ActivePane = 0
 	for j := 0; j < keepN; j++ {
 		oldIdx := occ[j]
+		newKey := paneKey(tabID, j)
 		if req, ok := saved[oldIdx]; ok {
-			c.reconnect[paneKey(tabID, j)] = req
+			c.reconnect[newKey] = req
+		}
+		if g, ok := savedGen[oldIdx]; ok {
+			c.dialGen[newKey] = g
+		}
+		if id, ok := savedWait[oldIdx]; ok {
+			c.vaultWaiting[newKey] = id
+		}
+		// Index changed under an in-flight dial: the goroutine still
+		// holds the old paneRef, so invalidate and restore a retryable
+		// disconnect when possible.
+		if oldIdx != j && newPanes[j].Status == TabStatusConnecting {
+			c.dialGen[newKey]++
+			delete(c.vaultWaiting, newKey)
+			if _, ok := c.reconnect[newKey]; ok {
+				newPanes[j].Status = TabStatusDisconnected
+			} else if bm := newPanes[j].BookmarkID; bm != "" {
+				c.reconnect[newKey] = reconnectReq{bookmarkID: bm, label: newPanes[j].Label}
+				newPanes[j].Status = TabStatusDisconnected
+			} else {
+				newPanes[j].Status = TabStatusIdle
+			}
+			newPanes[j].ConnErr = ""
 		}
 		if s := newPanes[j].SessID; s != "" {
 			c.paneLoc[s] = paneRef{tabID: tabID, pane: j}
@@ -275,7 +319,12 @@ func (c *Controller) CollapseToSingle(w *gui.Window, tabID string, keepIdx int) 
 	oldCount := len(tab.Panes)
 	after := tabID
 	for i := range tab.Panes {
-		if i == keepIdx || tab.Panes[i].SessID == "" {
+		if i == keepIdx {
+			continue
+		}
+		if tab.Panes[i].SessID == "" {
+			// Dropped Connecting/Disconnected sibling: stop its dial.
+			c.cancelDial(paneKey(tabID, i))
 			continue
 		}
 		after = c.spawnPaneTab(st, after, paneKey(tabID, i), tab.Panes[i])
@@ -283,13 +332,11 @@ func (c *Controller) CollapseToSingle(w *gui.Window, tabID string, keepIdx int) 
 	if keep.SessID == "" {
 		// 单屏 on an empty slot drops the slot instead of leaving a
 		// blank single-pane tab; every live session already moved out
-		// to its own tab above. Disconnected slots drop their
-		// reconnect request along with the tab.
-		c.mu.Lock()
+		// to its own tab above. Disconnected/Connecting slots drop
+		// their dial state along with the tab.
 		for i := 0; i < oldCount; i++ {
-			delete(c.reconnect, paneKey(tabID, i))
+			c.cancelDial(paneKey(tabID, i))
 		}
-		c.mu.Unlock()
 		st.RemoveTab(tabID)
 		c.ensureConnectTab(st)
 		c.focusActiveTerm(st)
@@ -401,25 +448,24 @@ func (c *Controller) MovePaneTo(st *State, srcTabID string, srcPane int, dstTabI
 }
 
 // removeEmptySessionTab drops a session tab whose panes all went empty,
-// releasing its leftover reconnect requests.
+// releasing its leftover reconnect requests and in-flight dials.
 func (c *Controller) removeEmptySessionTab(st *State, tabID string) {
 	tab := st.TabByID(tabID)
 	if tab == nil {
 		return
 	}
 	tab.EnsurePanes()
-	c.mu.Lock()
 	for i := range tab.Panes {
-		delete(c.reconnect, paneKey(tabID, i))
+		c.cancelDial(paneKey(tabID, i))
 	}
-	c.mu.Unlock()
 	st.RemoveTab(tabID)
 	c.ensureConnectTab(st)
 }
 
 // ClosePane empties one slot: a live session is torn down (after the
-// unsaved-edit check), a disconnected slot drops its reconnect
-// request, and an idle slot is a no-op. The layout keeps its shape.
+// unsaved-edit check), a disconnected or Connecting slot drops its
+// dial/reconnect state, and an idle slot is a no-op. The layout keeps
+// its shape.
 func (c *Controller) ClosePane(w *gui.Window, tabID string, idx int) {
 	st := gui.State[State](w)
 	tab := st.TabByID(tabID)
@@ -440,10 +486,8 @@ func (c *Controller) ClosePane(w *gui.Window, tabID string, idx int) {
 			return
 		}
 		c.clearPaneNow(w, tabID, idx, p.SessID)
-	case p.Status == TabStatusDisconnected:
-		c.mu.Lock()
-		delete(c.reconnect, paneKey(tabID, idx))
-		c.mu.Unlock()
+	case p.Status == TabStatusDisconnected, p.Status == TabStatusConnecting:
+		c.cancelDial(paneKey(tabID, idx))
 		tab.Panes[idx] = Pane{Status: TabStatusIdle}
 		tab.SyncActive()
 	default:
@@ -498,7 +542,8 @@ func (c *Controller) ensureConnectTab(st *State) {
 }
 
 // ReconnectPane dials a dropped pane again. Runs on the UI thread;
-// the dial itself happens on a goroutine.
+// the dial itself happens on a goroutine. Occupancy is per-pane
+// Connecting — other tabs may dial in parallel.
 func (c *Controller) ReconnectPane(w *gui.Window, tabID string, paneIdx int) {
 	if w == nil {
 		return
@@ -509,7 +554,7 @@ func (c *Controller) ReconnectPane(w *gui.Window, tabID string, paneIdx int) {
 		return
 	}
 	tab.EnsurePanes()
-	if paneIdx < 0 || paneIdx >= len(tab.Panes) || st.Busy {
+	if paneIdx < 0 || paneIdx >= len(tab.Panes) {
 		return
 	}
 	if tab.Panes[paneIdx].SessID != "" || tab.Panes[paneIdx].Status == TabStatusConnecting {
@@ -523,7 +568,6 @@ func (c *Controller) ReconnectPane(w *gui.Window, tabID string, paneIdx int) {
 	}
 	target := paneRef{tabID: tabID, pane: paneIdx}
 	if req.bookmarkID != "" {
-		// The bookmark path re-checks the vault and owns Busy itself.
 		c.beginBookmarkConnect(w, target, req.bookmarkID)
 		return
 	}
@@ -534,34 +578,33 @@ func (c *Controller) ReconnectPane(w *gui.Window, tabID string, paneIdx int) {
 		tab.SyncActive()
 		return
 	}
-	st.Busy = true
-	st.BusyOp = "connect"
 	tab.Panes[paneIdx].Status = TabStatusConnecting
 	tab.Panes[paneIdx].ConnErr = ""
 	tab.SyncActive()
+	key := dialKey(target)
+	gen := c.beginDial(key)
 
 	go func() {
 		sess, err := entry.Connect.Connect(context.Background(), req.draft)
 		w.QueueCommand(func(w *gui.Window) {
-			s := gui.State[State](w)
-			s.Busy = false
-			s.BusyOp = ""
+			if !c.dialMatches(key, gen) {
+				if sess != nil {
+					_ = sess.Close()
+					c.hub.Unregister(sess.ID())
+				}
+				return
+			}
 			if err != nil {
-				c.dialFailed(w, target, err)
-				w.Toast(gui.ToastCfg{Body: errtext.Text(err), Severity: gui.ToastError, Duration: 4 * time.Second})
+				c.dialFailed(w, target, err, req)
+				c.toastDialErr(w, target, err)
 				return
 			}
-			if s.TabByID(tabID) == nil {
-				// The tab was closed mid-dial; drop the fresh session.
-				_ = sess.Close()
-				c.hub.Unregister(sess.ID())
-				return
-			}
+			s := gui.State[State](w)
 			if err := c.attachSession(w, s, sess, target, req); err != nil {
 				_ = sess.Close()
 				c.hub.Unregister(sess.ID())
-				c.dialFailed(w, target, err)
-				w.Toast(gui.ToastCfg{Body: errtext.Text(err), Severity: gui.ToastError, Duration: 4 * time.Second})
+				c.dialFailed(w, target, err, req)
+				c.toastDialErr(w, target, err)
 				return
 			}
 			w.Toast(gui.ToastCfg{

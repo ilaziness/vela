@@ -99,44 +99,39 @@ func TestShutdownIsIdempotent(t *testing.T) {
 
 func TestDialFailedRestoresDot(t *testing.T) {
 	err := errors.New("dial refused")
-	cases := []struct {
-		name       string
-		kind       TabKind
-		start      TabStatus
-		wantStatus TabStatus
-		wantErr    string
-	}{
-		{
-			// A dropped tab must stay red so its reconnect button works again.
-			name: "session goes back to disconnected", kind: TabSession,
-			start: TabStatusConnecting, wantStatus: TabStatusDisconnected, wantErr: "dial refused",
-		},
-		{
-			// A connect form goes back to grey: it never connected.
-			name: "form goes back to idle", kind: TabConnect,
-			start: TabStatusConnecting, wantStatus: TabStatusIdle,
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			st := &State{
-				ActiveTab: "t1",
-				Tabs:      []Tab{{ID: "t1", Kind: tc.kind, Status: tc.start}},
-			}
-			w := newTestWindow(t, st)
-			c := &Controller{logger: zap.NewNop()}
-
-			c.dialFailed(w, paneRef{tabID: "t1", pane: -1}, err)
-
-			tab := st.TabByID("t1")
-			if tab.Status != tc.wantStatus {
-				t.Fatalf("status = %v, want %v", tab.Status, tc.wantStatus)
-			}
-			if tab.ConnErr != tc.wantErr {
-				t.Fatalf("ConnErr = %q, want %q", tab.ConnErr, tc.wantErr)
-			}
-		})
-	}
+	t.Run("session with reconnect stays disconnected", func(t *testing.T) {
+		st := &State{
+			ActiveTab: "t1",
+			Tabs:      []Tab{{ID: "t1", Kind: TabSession, Status: TabStatusConnecting}},
+		}
+		w := newTestWindow(t, st)
+		c := &Controller{logger: zap.NewNop(), reconnect: map[string]reconnectReq{}}
+		req := reconnectReq{bookmarkID: "b1"}
+		c.dialFailed(w, paneRef{tabID: "t1", pane: -1}, err, req)
+		tab := st.TabByID("t1")
+		if tab.Status != TabStatusDisconnected {
+			t.Fatalf("status = %v, want disconnected", tab.Status)
+		}
+		if tab.ConnErr != "dial refused" {
+			t.Fatalf("ConnErr = %q", tab.ConnErr)
+		}
+	})
+	t.Run("form without req goes idle", func(t *testing.T) {
+		st := &State{
+			ActiveTab: "t1",
+			Tabs:      []Tab{{ID: "t1", Kind: TabConnect, Status: TabStatusConnecting}},
+		}
+		w := newTestWindow(t, st)
+		c := &Controller{logger: zap.NewNop()}
+		c.dialFailed(w, paneRef{tabID: "t1", pane: -1}, err, reconnectReq{})
+		tab := st.TabByID("t1")
+		if tab.Status != TabStatusIdle {
+			t.Fatalf("status = %v, want idle", tab.Status)
+		}
+		if tab.ConnErr != "" {
+			t.Fatalf("ConnErr = %q, want empty", tab.ConnErr)
+		}
+	})
 }
 
 func TestDialFailedUnknownTab(t *testing.T) {
@@ -144,7 +139,7 @@ func TestDialFailedUnknownTab(t *testing.T) {
 	w := newTestWindow(t, st)
 	c := &Controller{logger: zap.NewNop()}
 
-	c.dialFailed(w, paneRef{pane: -1}, errors.New("boom"))
+	c.dialFailed(w, paneRef{pane: -1}, errors.New("boom"), reconnectReq{})
 
 	if tab := st.TabByID("t1"); tab.Status != TabStatusConnecting {
 		t.Fatalf("unrelated tab touched: %v", tab.Status)
