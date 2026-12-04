@@ -1213,6 +1213,7 @@
   "ai.chat.disabled_hint": "AI 未启用——请前往设置 → AI 助手开启",
   "ai.chat.thought": "思考完成",
   "ai.chat.copy": "复制",
+  "ai.chat.resend": "重发",
   "ai.plan.pending": "待处理",
   "ai.plan.running": "进行中",
   "ai.chat.jump_bottom": "滚动到底部",

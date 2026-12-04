@@ -1213,6 +1213,7 @@
   "ai.chat.disabled_hint": "AI is not enabled — open Settings → AI assistant",
   "ai.chat.thought": "Thought complete",
   "ai.chat.copy": "Copy",
+  "ai.chat.resend": "Resend",
   "ai.plan.pending": "Pending",
   "ai.plan.running": "Running",
   "ai.chat.jump_bottom": "Jump to bottom",

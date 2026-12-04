@@ -417,30 +417,57 @@ func messageView(w *gui.Window, ctrl *app.Controller, st *app.State, chat *model
 		Content: blocks,
 	}))
 
+	// Caption actions: theme button inset is 12px left/right, too wide
+	// under a bubble. Keep a small hit area without looking like a pill.
+	metaBtnPad := gui.PadVH(2, 4)
+	metaBtn := func(id, label string, disabled bool, onClick func(gui.EventCtx)) gui.View {
+		return gui.Button(gui.ButtonCfg{
+			ID:            id,
+			Variant:       gui.ButtonGhost,
+			FocusDisabled: true,
+			Disabled:      disabled,
+			Padding:       metaBtnPad,
+			Content: []gui.View{
+				gui.Text(gui.TextCfg{Text: label, TextStyle: th.TextStyleCaptionSmall}),
+			},
+			OnClick: onClick,
+		})
+	}
+	copyBtn := metaBtn("agent-copy-"+m.ID, i18n.T("ai.chat.copy"), false, func(ctx gui.EventCtx) {
+		ctx.Consume()
+		ctx.Window.SetClipboard(m.Text())
+	})
+	timeLabel := gui.Text(gui.TextCfg{
+		ID:        "agent-time-" + m.ID,
+		Text:      msgTime(m.Time),
+		TextStyle: th.TextStyleCaptionSmall,
+		Sizing:    gui.FitFit,
+	})
+
+	var metaItems []gui.View
+	if isUser {
+		// User: [resend] [copy] [time], packed to the right.
+		metaItems = []gui.View{
+			metaBtn("agent-resend-"+m.ID, i18n.T("ai.chat.resend"),
+				!ctrl.AgentServiceReady() || (chat != nil && chat.Running),
+				func(ctx gui.EventCtx) {
+					ctx.Consume()
+					atts := append([]model.Attachment(nil), m.Attachments...)
+					ctrl.AgentSend(m.Text(), atts)
+				}),
+			copyBtn,
+			timeLabel,
+		}
+	} else {
+		// Assistant keeps the original meta: time on the left, copy on its right.
+		metaItems = []gui.View{timeLabel, copyBtn}
+	}
 	meta := gui.Row(layout.Flush(gui.ContainerCfg{
 		Sizing:  gui.FillFit,
 		HAlign:  align,
 		VAlign:  gui.VAlignMiddle,
 		Spacing: gui.SpacingTight,
-		Content: []gui.View{
-			gui.Text(gui.TextCfg{
-				Text:      msgTime(m.Time),
-				TextStyle: th.TextStyleCaptionSmall,
-				Sizing:    gui.FitFit,
-			}),
-			gui.Button(gui.ButtonCfg{
-				ID:            "agent-copy-" + m.ID,
-				Variant:       gui.ButtonGhost,
-				FocusDisabled: true,
-				Content: []gui.View{
-					gui.Text(gui.TextCfg{Text: i18n.T("ai.chat.copy"), TextStyle: th.TextStyleCaptionSmall}),
-				},
-				OnClick: func(ctx gui.EventCtx) {
-					ctx.Consume()
-					ctx.Window.SetClipboard(m.Text())
-				},
-			}),
-		},
+		Content: metaItems,
 	}))
 
 	body := gui.Column(layout.Flush(gui.ContainerCfg{
