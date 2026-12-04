@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -37,7 +38,23 @@ func (s *Service) vaultPassword() (string, error) {
 	if s.vault == nil {
 		return "", usererr.Coded("error.password_not_entered", "Password not entered")
 	}
-	return s.vault.Get()
+	password, err := s.vault.Get()
+	if err != nil {
+		if errors.Is(err, secret.ErrPasswordNotSet) {
+			return "", usererr.Coded("error.password_not_entered", "Password not entered")
+		}
+		return "", err
+	}
+	return password, nil
+}
+
+// NeedsVault reports whether Chat / engine reload must decrypt a stored API key.
+func (s *Service) NeedsVault() bool {
+	cfg, err := s.GetConfig()
+	if err != nil {
+		return false
+	}
+	return cfg.NeedsVault()
 }
 
 func (s *Service) encryptAPIKey(apiKey string) (string, error) {

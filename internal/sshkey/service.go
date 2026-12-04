@@ -1,6 +1,7 @@
 package sshkey
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -192,6 +193,9 @@ func (s *Service) masterPassword(reason string) (string, error) {
 	}
 	password, err := s.password(reason)
 	if err != nil {
+		if errors.Is(err, secret.ErrPasswordNotSet) {
+			return "", usererr.Coded("error.password_not_entered", "Password not entered")
+		}
 		return "", err
 	}
 	if password == "" {

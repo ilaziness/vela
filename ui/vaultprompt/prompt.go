@@ -1,6 +1,10 @@
 // Package vaultprompt provides a reusable masked password dialog and
 // vault unlock flow. DialogPrompt in go-gui has no password mask, so
 // this uses DialogCustom with an IsPassword Input.
+//
+// Unlock/Prompt are window-modal go-gui Dialogs: while open, events and
+// focus stay on the overlay. The rest of the window (tabs, composer,
+// bookmark tree) cannot be used until OK or Cancel.
 package vaultprompt
 
 import (
@@ -170,8 +174,9 @@ type UnlockCfg struct {
 }
 
 // Unlock runs OnUnlocked once the vault has a password. If locked,
-// shows a masked password dialog, verifies via verifier / Probe / first-time
-// set, then sets the vault. Cancel dismisses only.
+// shows a window-modal masked password dialog, verifies via verifier /
+// Probe / first-time set, then sets the vault. Cancel dismisses only.
+// Do not assume the user can switch sessions or click elsewhere meanwhile.
 func Unlock(w *gui.Window, cfg UnlockCfg) {
 	if _, err := cfg.Vault.Get(); err == nil {
 		if cfg.OnUnlocked != nil {

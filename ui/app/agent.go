@@ -270,12 +270,41 @@ func (c *Controller) AgentSend(text string, atts []agentmodel.Attachment) {
 	if text == "" {
 		return
 	}
-	sshCtx := c.agentBind(st)
 	copied := append([]agentmodel.Attachment(nil), atts...)
-	chat.AppendUser(text, copied)
+	send := func(*gui.Window) {
+		c.agentSendUnlocked(text, copied)
+	}
+	if svc.NeedsVault() {
+		c.withVault(w, i18n.T("password.decrypt_api_key"), send, func(win *gui.Window) {
+			restoreAgentComposer(win, text, copied)
+		})
+		return
+	}
+	send(w)
+}
+
+func restoreAgentComposer(w *gui.Window, text string, atts []agentmodel.Attachment) {
+	st := gui.State[State](w)
+	st.AgentDraft = text
+	st.AgentAttachments = append([]agentmodel.Attachment(nil), atts...)
+}
+
+func (c *Controller) agentSendUnlocked(text string, atts []agentmodel.Attachment) {
+	w := c.Window()
+	if w == nil {
+		return
+	}
+	st := gui.State[State](w)
+	chat := st.AgentChat
+	svc := c.agentService()
+	if chat == nil || chat.SessionID == "" || chat.Running || svc == nil {
+		return
+	}
+	sshCtx := c.agentBind(st)
+	chat.AppendUser(text, atts)
 	chat.BeginRun("")
 	dataDir := c.userDataDir()
-	reqAtts := chatAttachmentsFromUI(copied)
+	reqAtts := chatAttachmentsFromUI(atts)
 	go func() {
 		_, err := svc.Chat(&agent.ChatRequest{
 			SessionID:   chat.SessionID,
@@ -287,7 +316,7 @@ func (c *Controller) AgentSend(text string, atts []agentmodel.Attachment) {
 		// Only pasted DataURLs need a post-send Path swap; picker paths are final.
 		var persisted []agentmodel.Attachment
 		foundPersisted := false
-		if hasDataURLAttachment(copied) {
+		if hasDataURLAttachment(atts) {
 			if msgs, merr := svc.ListMessages(chat.SessionID); merr == nil {
 				for i := len(msgs) - 1; i >= 0; i-- {
 					m := msgs[i]
@@ -345,42 +374,49 @@ func (c *Controller) AgentRespondApproval(approvalID string, approved bool, reas
 	if chat == nil || approvalID == "" || svc == nil {
 		return
 	}
-	sshCtx := c.agentBind(st)
-	// Live approvals resolve a channel; cold resume runs the whole
-	// generation synchronously, so never call this on the UI thread.
-	go func() {
-		if err := svc.RespondToolApproval(&agent.ToolApprovalRequest{
-			SessionID:  chat.SessionID,
-			ApprovalID: approvalID,
-			Approved:   approved,
-			Reason:     reason,
-			SSHContext: sshCtx,
-		}); err != nil {
-			c.logger.Warn("agent approval respond", zap.Error(err))
-		}
-	}()
-	var toolCallID string
-	if ap := chat.Approval(approvalID); ap != nil {
-		toolCallID = ap.ToolCallID
-	}
-	w.QueueCommand(func(w *gui.Window) {
-		st := gui.State[State](w)
-		if st.AgentChat != chat {
-			return
-		}
-		st.AgentChat.RemoveApproval(approvalID)
-		if !approved && toolCallID != "" {
-			st.AgentChat.SetToolStatus(toolCallID, agentmodel.ToolDenied)
-		}
-		if approved {
-			if toolCallID != "" {
-				st.AgentChat.SetToolStatus(toolCallID, agentmodel.ToolRunning)
+	respond := func(*gui.Window) {
+		sshCtx := c.agentBind(gui.State[State](w))
+		go func() {
+			if err := svc.RespondToolApproval(&agent.ToolApprovalRequest{
+				SessionID:  chat.SessionID,
+				ApprovalID: approvalID,
+				Approved:   approved,
+				Reason:     reason,
+				SSHContext: sshCtx,
+			}); err != nil {
+				c.logger.Warn("agent approval respond", zap.Error(err))
 			}
-			// Live runs already stream into a running bubble; cold
-			// resume (approval answered after reload) starts one now.
-			st.AgentChat.BeginRun("")
+		}()
+		var toolCallID string
+		if ap := chat.Approval(approvalID); ap != nil {
+			toolCallID = ap.ToolCallID
 		}
-	})
+		w.QueueCommand(func(w *gui.Window) {
+			st := gui.State[State](w)
+			if st.AgentChat != chat {
+				return
+			}
+			st.AgentChat.RemoveApproval(approvalID)
+			if !approved && toolCallID != "" {
+				st.AgentChat.SetToolStatus(toolCallID, agentmodel.ToolDenied)
+			}
+			if approved {
+				if toolCallID != "" {
+					st.AgentChat.SetToolStatus(toolCallID, agentmodel.ToolRunning)
+				}
+				// Live runs already stream into a running bubble; cold
+				// resume (approval answered after reload) starts one now.
+				st.AgentChat.BeginRun("")
+			}
+		})
+	}
+	// Cold resume (after restart) must decrypt the API key before Genkit
+	// can continue; a live run already had the vault open to start.
+	if !chat.Running && svc.NeedsVault() {
+		c.withVault(w, i18n.T("password.decrypt_api_key"), respond, nil)
+		return
+	}
+	respond(w)
 }
 
 // AgentRunCommandInTerminal approves a pending run_ssh_command approval and

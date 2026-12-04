@@ -547,6 +547,7 @@ func saveAI(w *gui.Window, d *Deps) {
 	incoming := st.AI
 	mcpKeyCleared := st.MCPKeyCleared
 	needsSecret := strings.TrimSpace(incoming.APIKey) != "" || strings.TrimSpace(incoming.WebSearch.APIKey) != ""
+	needsVault := needsSecret || incoming.NeedsVault()
 	run := func() {
 		st.Busy = true
 		draft := incoming
@@ -600,8 +601,12 @@ func saveAI(w *gui.Window, d *Deps) {
 			})
 		}()
 	}
-	if needsSecret {
-		withVault(w, d, i18n.T("password.encrypt_api_key"), run)
+	if needsVault {
+		reason := i18n.T("password.decrypt_api_key")
+		if needsSecret {
+			reason = i18n.T("password.encrypt_api_key")
+		}
+		withVault(w, d, reason, run)
 		return
 	}
 	run()

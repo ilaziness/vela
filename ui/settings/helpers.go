@@ -234,7 +234,7 @@ func panelColumn(title string, body []gui.View) gui.View {
 }
 
 // withVault runs fn once the process vault has a password.
-// If locked, shows the shared masked unlock dialog.
+// If locked, shows the shared window-modal unlock dialog (see vaultprompt).
 func withVault(w *gui.Window, d *Deps, reason string, fn func()) {
 	cfg := vaultprompt.UnlockCfg{
 		Vault:       d.Vault,

@@ -109,10 +109,13 @@ type Controller struct {
 	// dialGen tracks in-flight dial generations keyed by paneKey so a
 	// close-mid-dial completion cannot attach to a recycled slot.
 	dialGen map[string]uint64
-	// vaultUnlocking is true while the unlock dialog is open; further
-	// bookmark clicks only queue Connecting tabs in vaultWaiting.
+	// vaultUnlocking is true while the window-modal unlock dialog is
+	// open (rest of the window is not interactive). The click that
+	// opened it waits in vaultWaiting (bookmark dial) or vaultJobs
+	// (AI send) until OK or Cancel.
 	vaultUnlocking bool
 	vaultWaiting   map[string]string // paneKey → bookmark id
+	vaultJobs      []vaultJob
 	// formTesting disables connect-form actions during Test without
 	// touching State.Busy (which is reserved for document ops).
 	formTesting bool

@@ -128,9 +128,19 @@ func mask(p string) string {
 
 func (s *Service) password(reason string) (string, error) {
 	if s.passwordFn == nil {
-		return "", errors.New("password not entered")
+		return "", usererr.Coded("error.password_not_entered", "Password not entered")
 	}
-	return s.passwordFn(reason)
+	password, err := s.passwordFn(reason)
+	if err != nil {
+		if errors.Is(err, secret.ErrPasswordNotSet) {
+			return "", usererr.Coded("error.password_not_entered", "Password not entered")
+		}
+		return "", err
+	}
+	if password == "" {
+		return "", usererr.Coded("error.password_not_entered", "Password not entered")
+	}
+	return password, nil
 }
 
 func (s *Service) encryptField(value, fieldName string) (string, error) {
@@ -187,9 +197,6 @@ func (s *Service) decryptField(encrypted, fieldName string) (string, error) {
 	password, err := s.password(i18n.T("password.encrypt_decrypt_required"))
 	if err != nil {
 		return "", err
-	}
-	if password == "" {
-		return "", errors.New("password not entered")
 	}
 	decrypted, err := secret.Decrypt(password, encrypted)
 	if err != nil {

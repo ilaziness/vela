@@ -69,6 +69,17 @@ type Config struct {
 	MCPServer       MCPServerConfig  `json:"mcp_server" toml:"mcp_server"`
 }
 
+// NeedsVault reports whether applying this config decrypts a stored API key.
+func (c *Config) NeedsVault() bool {
+	if c == nil || !c.Enabled {
+		return false
+	}
+	if c.Provider.NeedsAPIKey() && strings.TrimSpace(c.APIKeyEncrypted) != "" {
+		return true
+	}
+	return strings.TrimSpace(c.WebSearch.APIKeyEncrypted) != ""
+}
+
 // EffectiveMaxAgentTurns 返回生效轮次：未配置或低于默认时用 DefaultMaxAgentTurns，允许配置更大值。
 func (c *Config) EffectiveMaxAgentTurns() int {
 	if c == nil || c.MaxAgentTurns < DefaultMaxAgentTurns {

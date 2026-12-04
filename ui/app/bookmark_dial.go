@@ -17,10 +17,8 @@ import (
 	"github.com/ilaziness/vela/internal/ssh"
 	"github.com/ilaziness/vela/internal/termio"
 	"github.com/ilaziness/vela/internal/usererr"
-	"github.com/ilaziness/vela/internal/vaultcheck"
 	"github.com/ilaziness/vela/ui/errtext"
 	sshui "github.com/ilaziness/vela/ui/protocol/ssh"
-	"github.com/ilaziness/vela/ui/vaultprompt"
 )
 
 // BookmarkDialDeps wires engines needed to test/connect bookmarks.
@@ -194,7 +192,6 @@ func (c *Controller) beginBookmarkConnect(w *gui.Window, target paneRef, id stri
 	c.mu.Lock()
 	vault := c.vault
 	store := c.store
-	db := c.db
 	c.mu.Unlock()
 	if vault == nil || store == nil {
 		err := errors.New("bookmark dial is not configured")
@@ -216,50 +213,18 @@ func (c *Controller) beginBookmarkConnect(w *gui.Window, target paneRef, id stri
 		c.vaultWaiting = make(map[string]string)
 	}
 	c.vaultWaiting[key] = id
-	already := c.vaultUnlocking
-	if !already {
-		c.vaultUnlocking = true
-	}
 	c.mu.Unlock()
-	if already {
-		// Connecting tab is queued; Unlock dialog is already up.
-		return
-	}
-
-	cfg := vaultprompt.UnlockCfg{
-		Vault:       vault,
-		UserDataDir: store.UserDataDir(),
-		Reason:      i18n.T("password.encrypt_decrypt_required"),
-		OnUnlocked: func(win *gui.Window) {
-			c.finishVaultUnlock(win)
-		},
-		OnFail: func(win *gui.Window, err error) {
-			// Wrong password: dialog stays open (Validate). Toast only —
-			// do not paint the waiting tabs as failed.
-			win.Toast(gui.ToastCfg{
-				Body:     errtext.Text(err),
-				Severity: gui.ToastError,
-				Duration: 4 * time.Second,
-			})
-		},
-		OnCancel: func(win *gui.Window) {
-			c.cancelVaultUnlock(win)
-		},
-	}
-	if vaultcheck.HasEncryptedSecrets(store, db) {
-		cfg.Probe = func(pw string) bool {
-			return vaultcheck.ProbePassword(store, db, pw)
-		}
-	}
-	vaultprompt.Unlock(w, cfg)
+	c.ensureVaultUnlockDialog(w, i18n.T("password.encrypt_decrypt_required"))
 }
 
-// finishVaultUnlock clears the unlock gate and starts every bookmark
-// dial that was waiting behind the dialog.
+// finishVaultUnlock clears the unlock gate, starts waiting bookmark
+// dials, then runs other queued jobs (AI send, cold resume).
 func (c *Controller) finishVaultUnlock(w *gui.Window) {
 	c.mu.Lock()
 	waiting := c.vaultWaiting
 	c.vaultWaiting = nil
+	jobs := c.vaultJobs
+	c.vaultJobs = nil
 	c.vaultUnlocking = false
 	c.mu.Unlock()
 	for key, id := range waiting {
@@ -282,6 +247,7 @@ func (c *Controller) finishVaultUnlock(w *gui.Window) {
 		}
 		c.startBookmarkDial(w, target, id)
 	}
+	runVaultJobs(w, jobs, true)
 }
 
 // cancelVaultUnlock drops every Connecting placeholder that was waiting
@@ -292,6 +258,8 @@ func (c *Controller) cancelVaultUnlock(w *gui.Window) {
 	c.mu.Lock()
 	waiting := c.vaultWaiting
 	c.vaultWaiting = nil
+	jobs := c.vaultJobs
+	c.vaultJobs = nil
 	c.vaultUnlocking = false
 	c.mu.Unlock()
 	st := gui.State[State](w)
@@ -335,6 +303,7 @@ func (c *Controller) cancelVaultUnlock(w *gui.Window) {
 		tab.SyncActive()
 	}
 	c.focusActiveTerm(st)
+	runVaultJobs(w, jobs, false)
 }
 
 // startBookmarkDial runs the bookmark dial on a background goroutine

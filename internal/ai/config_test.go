@@ -255,3 +255,24 @@ func TestEffectiveMaxAgentTurns(t *testing.T) {
 		t.Fatalf("nil config: got %d, want %d", got, DefaultMaxAgentTurns)
 	}
 }
+
+func TestConfigNeedsVault(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		cfg  *Config
+		want bool
+	}{
+		{name: "nil", cfg: nil, want: false},
+		{name: "disabled", cfg: &Config{Enabled: false, Provider: ProviderOpenAI, APIKeyEncrypted: "x"}, want: false},
+		{name: "openai encrypted", cfg: &Config{Enabled: true, Provider: ProviderOpenAI, APIKeyEncrypted: "x"}, want: true},
+		{name: "openai empty key", cfg: &Config{Enabled: true, Provider: ProviderOpenAI}, want: false},
+		{name: "ollama", cfg: &Config{Enabled: true, Provider: ProviderOllama}, want: false},
+		{name: "ollama web search", cfg: &Config{Enabled: true, Provider: ProviderOllama, WebSearch: WebSearchConfig{APIKeyEncrypted: "x"}}, want: true},
+	}
+	for _, tc := range cases {
+		if got := tc.cfg.NeedsVault(); got != tc.want {
+			t.Fatalf("%s: got %v want %v", tc.name, got, tc.want)
+		}
+	}
+}
