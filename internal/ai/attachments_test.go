@@ -125,3 +125,22 @@ func TestParseAttURI(t *testing.T) {
 		t.Fatalf("ext id: %q %q %v", sid, id, ok)
 	}
 }
+
+func TestResolveAttachmentFile(t *testing.T) {
+	dir := t.TempDir()
+	uri := FormatAttURI("sess", "a.png")
+	abs, err := ResolveAttachmentFile(dir, uri)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(dir, "ai", "attachments", "sess", "a.png")
+	if abs != want {
+		t.Fatalf("got %s want %s", abs, want)
+	}
+	src := filepath.Join(dir, "local.png")
+	pathURI := formatPathURI(src)
+	got, err := ResolveAttachmentFile(dir, pathURI)
+	if err != nil || got != filepath.Clean(src) {
+		t.Fatalf("path uri: %s %v", got, err)
+	}
+}

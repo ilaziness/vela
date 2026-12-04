@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"image"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/ilaziness/vela/internal/ai"
+	"github.com/ilaziness/vela/internal/clipimg"
 	"github.com/ilaziness/vela/internal/i18n"
 	agentmodel "github.com/ilaziness/vela/ui/agent/model"
 	"github.com/ilaziness/vela/ui/layout"
@@ -49,37 +51,118 @@ func (c *Controller) AgentPickAttachments(w *gui.Window) {
 	})
 }
 
-// AgentRemoveAttachment drops one queued composer file by absolute path.
-func (c *Controller) AgentRemoveAttachment(w *gui.Window, path string) {
-	if w == nil || path == "" {
+// AgentRemoveAttachment drops one queued composer file by index.
+func (c *Controller) AgentRemoveAttachment(w *gui.Window, index int) {
+	if w == nil || index < 0 {
 		return
 	}
 	st := gui.State[State](w)
-	kept := make([]agentmodel.Attachment, 0, len(st.AgentAttachments))
-	for _, a := range st.AgentAttachments {
-		if a.Path != path {
-			kept = append(kept, a)
-		}
+	if index >= len(st.AgentAttachments) {
+		return
 	}
-	st.AgentAttachments = kept
+	st.AgentAttachments = append(st.AgentAttachments[:index:index], st.AgentAttachments[index+1:]...)
 }
 
-// AgentPreviewImage opens a dialog for an image attachment. A missing
-// source file is reported; the engine still errors if that path is sent.
+// AgentPasteClipboardImage queues a clipboard image as a DataURL attachment
+// (Path left empty so PersistUserAttachments copies it into the session dir).
+func (c *Controller) AgentPasteClipboardImage(w *gui.Window) {
+	if w == nil {
+		return
+	}
+	st := gui.State[State](w)
+	if len(st.AgentAttachments) >= ai.MaxAttachCount {
+		c.toast(gui.ToastError, "", i18n.Tf("ai.attach.max_count", ai.MaxAttachCount))
+		return
+	}
+	data, mime, err := clipimg.ReadImage()
+	if err != nil {
+		c.logger.Debug("agent paste image", zap.Error(err))
+		c.toast(gui.ToastError, "", i18n.T("ai.attach.unsupported_type"))
+		return
+	}
+	if len(data) > ai.MaxAttachBytes {
+		c.toast(gui.ToastError, "", i18n.Tf("ai.attach.max_size", int(ai.MaxAttachBytes>>20)))
+		return
+	}
+	n := 1
+	for _, a := range st.AgentAttachments {
+		if a.DataURL != "" {
+			n++
+		}
+	}
+	name := fmt.Sprintf("image-%d%s", n, extForPasteMIME(mime))
+	st.AgentAttachments = append(st.AgentAttachments, agentmodel.Attachment{
+		DataURL:  ai.EncodeDataURL(mime, data),
+		Filename: name,
+		MIME:     mime,
+	})
+	c.logger.Debug("agent paste image queued", zap.String("mime", mime), zap.Int("bytes", len(data)))
+}
+
+func extForPasteMIME(mime string) string {
+	switch strings.ToLower(mime) {
+	case "image/jpeg":
+		return ".jpg"
+	case "image/webp":
+		return ".webp"
+	case "image/gif":
+		return ".gif"
+	default:
+		return ".png"
+	}
+}
+
+// AgentPreviewImage opens a dialog for an image attachment. Path is preferred;
+// DataURL (unsent paste) is written to a temp file for gui.Image.
 func (c *Controller) AgentPreviewImage(w *gui.Window, att agentmodel.Attachment) {
 	if w == nil {
 		return
 	}
-	if _, err := os.Stat(att.Path); err != nil {
-		c.logger.Warn("agent attachment preview", zap.String("path", att.Path), zap.Error(err))
+	path := strings.TrimSpace(att.Path)
+	var cleanup string
+	if path == "" && att.DataURL != "" {
+		mime, data, err := ai.DecodeDataURL(att.DataURL)
+		if err != nil || len(data) == 0 {
+			c.logger.Warn("agent attachment preview dataurl", zap.Error(err))
+			c.toast(gui.ToastError, "", i18n.T("ai.attach.missing"))
+			return
+		}
+		ext := extForPasteMIME(mime)
+		f, err := os.CreateTemp("", "vela-preview-*"+ext)
+		if err != nil {
+			c.toast(gui.ToastError, "", i18n.T("ai.attach.missing"))
+			return
+		}
+		if _, err := f.Write(data); err != nil {
+			_ = f.Close()
+			_ = os.Remove(f.Name())
+			c.toast(gui.ToastError, "", i18n.T("ai.attach.missing"))
+			return
+		}
+		if err := f.Close(); err != nil {
+			_ = os.Remove(f.Name())
+			c.toast(gui.ToastError, "", i18n.T("ai.attach.missing"))
+			return
+		}
+		path = f.Name()
+		cleanup = path
+	}
+	if path == "" {
 		c.toast(gui.ToastError, "", i18n.T("ai.attach.missing"))
+		return
+	}
+	if _, err := os.Stat(path); err != nil {
+		c.logger.Warn("agent attachment preview", zap.String("path", path), zap.Error(err))
+		c.toast(gui.ToastError, "", i18n.T("ai.attach.missing"))
+		if cleanup != "" {
+			_ = os.Remove(cleanup)
+		}
 		return
 	}
 	name := att.Filename
 	if name == "" {
-		name = filepath.Base(att.Path)
+		name = filepath.Base(path)
 	}
-	path := att.Path
 	// Image with no width/height lays out at 100×100 and stretches. Fit the
 	// real pixel size into the dialog instead.
 	iw, ih := fitPreviewImage(path, 600, 420)
@@ -109,6 +192,10 @@ func (c *Controller) AgentPreviewImage(w *gui.Window, att agentmodel.Attachment)
 								Variant: gui.ButtonGhost,
 								OnClick: func(ctx gui.EventCtx) {
 									ctx.Consume()
+									if cleanup != "" {
+										_ = os.Remove(cleanup)
+										cleanup = ""
+									}
 									ctx.Window.DialogDismiss()
 								},
 							}),

@@ -154,8 +154,9 @@ type State struct {
 	AgentHistoryOpen bool
 	// AgentDraft is the composer text.
 	AgentDraft string
-	// AgentAttachments are files queued in the composer. Each path is the
-	// original absolute path; nothing is copied into the user data dir.
+	// AgentAttachments are files queued in the composer. Picker items use
+	// Path (not copied). Pasted images use DataURL (copied into the
+	// session dir on send).
 	AgentAttachments []agentmodel.Attachment
 	// AgentSeenRev is the last transcript Rev the view auto-scrolled for.
 	AgentSeenRev int

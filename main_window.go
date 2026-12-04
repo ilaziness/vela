@@ -149,6 +149,7 @@ func newMainWindow(rt *app.Runtime, d *windowDeps) *gui.Window {
 		OnInit: func(w *gui.Window) {
 			rt.BindWindow(w)
 			installKeybindCommands(w, rt)
+			app.InstallAgentPasteCommand(w, rt.Ctrl)
 			watchKeybindChanges(w, rt)
 			if saved.Maximised {
 				w.Maximize()

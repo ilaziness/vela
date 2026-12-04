@@ -11,6 +11,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/ilaziness/vela/internal/agent"
+	"github.com/ilaziness/vela/internal/ai"
 	"github.com/ilaziness/vela/internal/i18n"
 	"github.com/ilaziness/vela/internal/termio"
 	agentmodel "github.com/ilaziness/vela/ui/agent/model"
@@ -153,11 +154,40 @@ func (c *Controller) AgentEnsureLoaded(w *gui.Window) {
 			chat := agentmodel.NewChat(id)
 			chat.SessionTitle = title
 			if len(msgs) > 0 {
-				chat.Load(msgs)
+				chat.Load(msgs, c.userDataDir())
 			}
 			st.AgentChat = chat
 		})
 	}()
+}
+
+func (c *Controller) userDataDir() string {
+	if c.store == nil {
+		return ""
+	}
+	return c.store.UserDataDir()
+}
+
+func chatAttachmentsFromUI(atts []agentmodel.Attachment) []agent.ChatAttachment {
+	out := make([]agent.ChatAttachment, len(atts))
+	for i, a := range atts {
+		out[i] = agent.ChatAttachment{
+			DataURL:  a.DataURL,
+			Path:     a.Path,
+			Filename: a.Filename,
+			MIME:     a.MIME,
+		}
+	}
+	return out
+}
+
+func hasDataURLAttachment(atts []agentmodel.Attachment) bool {
+	for _, a := range atts {
+		if a.DataURL != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // AgentSelectSession switches the visible chat to another session.
@@ -223,8 +253,8 @@ func (c *Controller) AgentDeleteSession(w *gui.Window, id string) {
 	}()
 }
 
-// AgentSend submits the composer text and optional local file paths.
-// The run streams back through AgentEmit.
+// AgentSend submits the composer text and optional attachments (Path and/or
+// DataURL). Pasted images must leave Path empty so the engine copies them.
 func (c *Controller) AgentSend(text string, atts []agentmodel.Attachment) {
 	w := c.Window()
 	if w == nil {
@@ -244,10 +274,8 @@ func (c *Controller) AgentSend(text string, atts []agentmodel.Attachment) {
 	copied := append([]agentmodel.Attachment(nil), atts...)
 	chat.AppendUser(text, copied)
 	chat.BeginRun("")
-	reqAtts := make([]agent.ChatAttachment, len(copied))
-	for i, a := range copied {
-		reqAtts[i] = agent.ChatAttachment{Path: a.Path, Filename: a.Filename, MIME: a.MIME}
-	}
+	dataDir := c.userDataDir()
+	reqAtts := chatAttachmentsFromUI(copied)
 	go func() {
 		_, err := svc.Chat(&agent.ChatRequest{
 			SessionID:   chat.SessionID,
@@ -256,10 +284,28 @@ func (c *Controller) AgentSend(text string, atts []agentmodel.Attachment) {
 			SSHContext:  sshCtx,
 		})
 		cancelled := errors.Is(err, agent.ErrGenerationStopped)
+		// Only pasted DataURLs need a post-send Path swap; picker paths are final.
+		var persisted []agentmodel.Attachment
+		foundPersisted := false
+		if hasDataURLAttachment(copied) {
+			if msgs, merr := svc.ListMessages(chat.SessionID); merr == nil {
+				for i := len(msgs) - 1; i >= 0; i-- {
+					m := msgs[i]
+					if m != nil && m.Role == ai.RoleUser && m.Content == text {
+						persisted = agentmodel.AttachmentsFromParts(dataDir, m.Parts)
+						foundPersisted = true
+						break
+					}
+				}
+			}
+		}
 		w.QueueCommand(func(w *gui.Window) {
 			st := gui.State[State](w)
 			if st.AgentChat != chat {
 				return
+			}
+			if foundPersisted {
+				chat.ReplaceLastUserAttachments(persisted)
 			}
 			chat.EndRun(cancelled)
 			if err != nil && !cancelled {

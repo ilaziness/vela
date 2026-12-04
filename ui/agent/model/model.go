@@ -81,14 +81,18 @@ type Message struct {
 	RunID  string
 	// Time is the unix timestamp shown under the bubble.
 	Time int64
-	// Attachments are local files recorded on a user message. Path is the
-	// original absolute path (not a copy in the user data dir).
+	// Attachments are files on a user message (picker Path and/or paste
+	// DataURL before send; after persist, Path points at the local file).
 	Attachments []Attachment
 }
 
 // Attachment is one composer or user-message file.
+// Picker/drop items set Path only. Pasted images set DataURL with Path empty
+// (backend Path wins over DataURL). After send, history chips use Path to the
+// session copy (vela-att) or the original picker file (vela-path).
 type Attachment struct {
 	Path     string
+	DataURL  string
 	Filename string
 	MIME     string
 }
@@ -394,10 +398,10 @@ func rawJSON(v any) json.RawMessage {
 	}
 }
 
-// Load rebuilds the transcript from persisted messages. msgs must be ordered
-// by sequence (repo order). Consecutive model/tool rows fold into one
-// assistant message; user rows become bubbles.
-func (c *Chat) Load(msgs []*agent.AIMessage) {
+// Load rebuilds the transcript from persisted messages (repo sequence order).
+// Consecutive model/tool rows fold into one assistant bubble. userDataDir
+// resolves vela-att:// refs for chip preview.
+func (c *Chat) Load(msgs []*agent.AIMessage, userDataDir string) {
 	c.Messages = nil
 	c.Approvals = nil
 	var cur *Message
@@ -420,7 +424,7 @@ func (c *Chat) Load(msgs []*agent.AIMessage) {
 				Role:        RoleUser,
 				Blocks:      []*Block{{Kind: BlockText, Text: text}},
 				Time:        m.Timestamp,
-				Attachments: attachmentsFromParts(m.Parts),
+				Attachments: AttachmentsFromParts(userDataDir, m.Parts),
 			})
 			continue
 		}
@@ -512,20 +516,34 @@ func cloneAttachments(atts []Attachment) []Attachment {
 	return append([]Attachment(nil), atts...)
 }
 
-// attachmentsFromParts reads vela-path: media refs. Filename comes from
-// part metadata; MIME from the part content type.
-func attachmentsFromParts(partsJSON string) []Attachment {
+// AttachmentsFromParts reads vela-path: and vela-att:// media refs into
+// display attachments. Filename comes from part metadata; MIME from the
+// part content type. userDataDir is required for vela-att://.
+func AttachmentsFromParts(userDataDir, partsJSON string) []Attachment {
 	var out []Attachment
 	for _, p := range ai.UnmarshalParts(partsJSON) {
-		if p == nil || !p.IsMedia() || !strings.HasPrefix(p.Text, ai.PathURIPrefix) {
+		if p == nil || !p.IsMedia() {
 			continue
 		}
-		raw, err := url.QueryUnescape(strings.TrimPrefix(p.Text, ai.PathURIPrefix))
-		if err != nil || strings.TrimSpace(raw) == "" {
-			continue
-		}
-		abs := filepath.Clean(raw)
-		if !filepath.IsAbs(abs) {
+		uri := p.Text
+		var abs string
+		switch {
+		case strings.HasPrefix(uri, ai.PathURIPrefix):
+			raw, err := url.QueryUnescape(strings.TrimPrefix(uri, ai.PathURIPrefix))
+			if err != nil || strings.TrimSpace(raw) == "" {
+				continue
+			}
+			abs = filepath.Clean(raw)
+			if !filepath.IsAbs(abs) {
+				continue
+			}
+		case strings.HasPrefix(uri, ai.AttURIPrefix):
+			resolved, err := ai.ResolveAttachmentFile(userDataDir, uri)
+			if err != nil {
+				continue
+			}
+			abs = resolved
+		default:
 			continue
 		}
 		name := ""
@@ -543,6 +561,18 @@ func attachmentsFromParts(partsJSON string) []Attachment {
 		return nil
 	}
 	return out
+}
+
+// ReplaceLastUserAttachments updates the newest user bubble's file chips
+// (used after Chat persists pasted images to the session dir).
+func (c *Chat) ReplaceLastUserAttachments(atts []Attachment) {
+	for i := len(c.Messages) - 1; i >= 0; i-- {
+		if c.Messages[i].Role == RoleUser {
+			c.Messages[i].Attachments = cloneAttachments(atts)
+			c.Rev++
+			return
+		}
+	}
 }
 
 func partsText(partsJSON string) string {

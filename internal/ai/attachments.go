@@ -99,6 +99,19 @@ func attachmentPath(userDataDir, sessionID, attID string) (string, error) {
 	return filepath.Join(sessionAttachmentsDir(userDataDir, sessionID), attID), nil
 }
 
+// ResolveAttachmentFile maps a persisted media URI to a local absolute path
+// for UI preview. Supports vela-att:// and vela-path: refs.
+func ResolveAttachmentFile(userDataDir, uri string) (string, error) {
+	uri = strings.TrimSpace(uri)
+	if sessionID, attID, ok := ParseAttURI(uri); ok {
+		return attachmentPath(userDataDir, sessionID, attID)
+	}
+	if path, ok := parsePathURI(uri); ok {
+		return path, nil
+	}
+	return "", fmt.Errorf("unsupported attachment uri")
+}
+
 func saveAttachment(userDataDir, sessionID, attID string, data []byte) error {
 	path, err := attachmentPath(userDataDir, sessionID, attID)
 	if err != nil {

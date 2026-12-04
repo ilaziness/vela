@@ -2,6 +2,7 @@ package model
 
 import (
 	"net/url"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -116,7 +117,7 @@ func TestLoadHistory(t *testing.T) {
 		{ID: "m1", Role: ai.RoleUser, Content: "hi", Timestamp: 1},
 		{ID: "m2", Role: ai.RoleModel, Parts: `[{"kind":0,"text":"Hello "},{"kind":0,"text":"there"}]`, Timestamp: 2},
 	}
-	c.Load(msgs)
+	c.Load(msgs, "")
 	if len(c.Messages) != 2 {
 		t.Fatalf("messages=%d", len(c.Messages))
 	}
@@ -135,7 +136,7 @@ func TestLoadPendingApproval(t *testing.T) {
 		{ID: "m1", Role: ai.RoleUser, Content: "run ls", Timestamp: 1},
 		{ID: "m2", Role: ai.RoleModel, Timestamp: 2, Parts: toolRequestPartsJSON("call1", "run_ssh_command", `{"command":"ls"}`)},
 	}
-	c.Load(msgs)
+	c.Load(msgs, "")
 	found := false
 	for _, m := range c.Messages {
 		for _, b := range m.Blocks {
@@ -175,7 +176,7 @@ func TestLoadPathAttachments(t *testing.T) {
 	c := NewChat("s1")
 	c.Load([]*agent.AIMessage{{
 		ID: "m1", Role: ai.RoleUser, Content: "see", Parts: parts, Timestamp: 1,
-	}})
+	}}, dir)
 	if len(c.Messages) != 1 {
 		t.Fatalf("messages=%d", len(c.Messages))
 	}
@@ -188,6 +189,50 @@ func TestLoadPathAttachments(t *testing.T) {
 	}
 	if got[1].Path != note || got[1].Filename != "note.txt" || got[1].MIME != "text/plain" {
 		t.Fatalf("text=%+v", got[1])
+	}
+}
+
+func TestLoadAttURIAttachments(t *testing.T) {
+	dir := t.TempDir()
+	sessionID := "sess1"
+	attID := "img1.png"
+	abs := filepath.Join(dir, "ai", "attachments", sessionID, attID)
+	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(abs, []byte("png"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	uri := ai.FormatAttURI(sessionID, attID)
+	image := genkitAI.NewMediaPart("image/png", uri)
+	image.Metadata = map[string]any{"filename": "paste.png"}
+	parts := ai.MarshalParts([]*genkitAI.Part{
+		genkitAI.NewTextPart("see"),
+		image,
+	})
+	c := NewChat(sessionID)
+	c.Load([]*agent.AIMessage{{
+		ID: "m1", Role: ai.RoleUser, Content: "see", Parts: parts, Timestamp: 1,
+	}}, dir)
+	got := c.Messages[0].Attachments
+	if len(got) != 1 {
+		t.Fatalf("atts=%+v", got)
+	}
+	if got[0].Path != abs || got[0].Filename != "paste.png" || got[0].MIME != "image/png" {
+		t.Fatalf("att=%+v want path %s", got[0], abs)
+	}
+	if got[0].DataURL != "" {
+		t.Fatalf("history chip should not keep DataURL: %+v", got[0])
+	}
+}
+
+func TestReplaceLastUserAttachments(t *testing.T) {
+	c := NewChat("s1")
+	c.AppendUser("see", []Attachment{{DataURL: "data:image/png;base64,xx", Filename: "image-1.png", MIME: "image/png"}})
+	c.ReplaceLastUserAttachments([]Attachment{{Path: "/tmp/a.png", Filename: "image-1.png", MIME: "image/png"}})
+	got := c.Messages[0].Attachments
+	if len(got) != 1 || got[0].DataURL != "" || got[0].Path != "/tmp/a.png" {
+		t.Fatalf("atts=%+v", got)
 	}
 }
 

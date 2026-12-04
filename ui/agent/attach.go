@@ -56,7 +56,6 @@ func draftAttachRow(ctrl *app.Controller, atts []model.Attachment) gui.View {
 func draftAttachChip(i int, att model.Attachment, ctrl *app.Controller) gui.View {
 	th := gui.CurrentTheme()
 	id := fmt.Sprintf("agent-draft-att-%d", i)
-	path := att.Path
 	glyph := gui.Text(gui.TextCfg{
 		ID:        id + "-icon",
 		Text:      attachGlyph(att.MIME),
@@ -76,7 +75,7 @@ func draftAttachChip(i int, att model.Attachment, ctrl *app.Controller) gui.View
 		},
 		OnClick: func(ctx gui.EventCtx) {
 			ctx.Consume()
-			ctrl.AgentRemoveAttachment(ctx.Window, path)
+			ctrl.AgentRemoveAttachment(ctx.Window, i)
 		},
 	})
 	return gui.Interactive(id, func(is gui.InteractionState) gui.View {
