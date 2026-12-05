@@ -50,10 +50,11 @@ outrank the new configured size until the next `Cmd+0`.
 
 ## `[font]`
 
-| Key      | Type   | Default            | Meaning                                                  |
-| -------- | ------ | ------------------ | -------------------------------------------------------- |
-| `family` | string | embedder's default | Font family name, as the font's own name table spells it |
-| `size`   | number | embedder's default | Point size, clamped to 4–72                              |
+| Key                 | Type   | Default            | Meaning                                                  |
+| ------------------- | ------ | ------------------ | -------------------------------------------------------- |
+| `family`            | string | embedder's default | Font family name, as the font's own name table spells it |
+| `size`              | number | embedder's default | Point size, clamped to 4–72                              |
+| `disable-ligatures` | bool   | `off`              | Turn off font ligatures (`->`, `!=`, `===`)              |
 
 ```ini
 [font]
@@ -64,6 +65,15 @@ size   = 12
 The family must be the name the font reports, not its marketing name — the
 pure-Go font discovery reads the name table, where JetBrains Mono Nerd Font Mono
 appears as `JetBrainsMono NFM`.
+
+### Ligatures
+
+Coding fonts such as Fira Code, JetBrains Mono and Cascadia draw sequences like
+`->`, `!=` and `===` as one glyph. This is on by default. Set
+`disable-ligatures = on` to draw each character on its own. The setting turns
+off the OpenType features `liga`, `calt`, `clig` and `dlig`. Most coding fonts
+put their ligatures in `calt`. The value accepts `on`, `off`, `true`, `false`,
+`yes`, `no`, `1` and `0`. A config reload applies the change to open panes.
 
 ## `[general]`
 
@@ -469,7 +479,7 @@ the palette's full contents are documented): `workspace.cursorStyleBlock`,
 the session; the config file stays the durable setting (see [Cursor](#cursor)).
 
 An embedder can append its own window commands via `workspace.Cfg.ExtraCommands`
-(falcon's About and Settings). They join the same table, appear in the palette,
+(falcon's Settings). They join the same table, appear in the palette,
 and are rebindable from the config file by full ID.
 
 The `overlay*` commands are shared by every list overlay — the theme browser and
@@ -486,7 +496,7 @@ close.
 
 - It spans three registries: the `workspace.*` commands above (including the
   palette-only cursor rows below and any embedder `ExtraCommands`, such as
-  falcon's About and Settings) **and** the `term.*` actions of the focused pane.
+  falcon's Settings) **and** the `term.*` actions of the focused pane.
 - The `term.copy-mode.*` motions appear only while that pane is actually in copy
   mode, since they do nothing outside it.
 - Actions you have unbound (`none`) are not listed. `RunAction` itself can still

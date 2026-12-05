@@ -4,30 +4,30 @@ go 1.27.3
 
 require (
 	github.com/firebase/genkit/go v1.14.0
-	github.com/go-gui-org/go-charts v0.34.0
-	github.com/go-gui-org/go-gui v0.99.1
-	github.com/go-gui-org/go-term v0.19.3
+	github.com/go-gui-org/go-charts v0.37.0
+	github.com/go-gui-org/go-gui v0.101.0
+	github.com/go-gui-org/go-term v0.21.0
 	github.com/google/dotprompt/go v0.0.0-20261118215426-97751971e864
 	github.com/lestrrat-go/file-rotatelogs v2.4.0+incompatible
-	github.com/mark3labs/mcp-go v1.5.0
+	github.com/mark3labs/mcp-go v1.7.0
 	github.com/minio/minio-go/v7 v7.4.1
 	github.com/openai/openai-go v1.12.0
 	github.com/pelletier/go-toml/v2 v2.4.3
-	github.com/pkg/sftp v1.13.12
+	github.com/pkg/sftp v1.13.13
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/studio-b12/gowebdav v0.13.0
 	github.com/things-go/go-socks5 v0.1.4
-	github.com/xx25/go-zmodem v0.0.0-20260928123519-057a34b28431
+	github.com/xx25/go-zmodem v0.0.0-20261127134736-fa5e3f74f530
 	go.bug.st/serial v1.8.0
 	go.uber.org/zap v1.28.0
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.60.0
 	golang.org/x/image v0.48.0
 	golang.org/x/net v0.63.0
 	golang.org/x/sys v0.50.0
 	golang.org/x/text v0.44.0
-	google.golang.org/genai v1.79.1
+	google.golang.org/genai v1.80.0
 	gopkg.in/yaml.v3 v3.0.1
-	modernc.org/sqlite v1.62.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (
@@ -41,11 +41,11 @@ require (
 	github.com/coder/websocket v1.8.15 // indirect
 	github.com/creack/pty v1.1.24 // indirect
 	github.com/dlclark/regexp2 v1.11.5 // indirect
-	github.com/dlclark/regexp2/v2 v2.13.2 // indirect
+	github.com/dlclark/regexp2/v2 v2.14.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
-	github.com/go-gui-org/go-glyph v1.29.2 // indirect
+	github.com/go-gui-org/go-glyph v1.31.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-pdf/fpdf v0.9.0 // indirect

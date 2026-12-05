@@ -4,16 +4,100 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.21.0] - 2026-12-01
+
+### Added
+
+- Drag a tab left or right to reorder tabs. The tab follows the pointer and the
+  others slide aside to open a gap. A click without movement still selects the
+  tab. (#347, #348)
+- Drag a split divider with the mouse to resize panes. The pointer shows a
+  resize cursor over the divider. The grab area is 6px wide, centered on the 1px
+  line. (#346)
+- `[font] disable-ligatures = on` turns off font ligatures (`liga`, `calt`,
+  `clig`, `dlig`). Default is off, so ligatures stay on. Needs go-glyph v1.31.0
+  with OpenType feature shaping. (#345)
+- Help page shows Mouse gestures (drag, double/triple click, Alt-drag,
+  Shift-click, Cmd/Ctrl-click, middle-click paste) and Session facts (theme,
+  font size, shell PID, broadcast state, config path). The About box gains a
+  copy button that copies the version lines to the clipboard. (#340, #341)
+
+### Changed
+
+- Help page defaults to two columns whenever the window is wide enough (window
+  height no longer picks the count; a short window scrolls), frames the About
+  block in a bordered box centered under the table, pins the Terminal section
+  to the top of the second column, and never splits a section across columns.
+  The "Palette only" and "Lists and search" sections are gone. (#339, #343)
+- Bumped go-gui v0.100.1 → v0.101.0 and go-glyph v1.30.0 → v1.31.0 (#345, #349).
+
+## [0.20.0] - 2026-11-27
+
+### Added
+
+- `workspace.Cfg.About` lists the lines shown below the shortcut columns on the
+  help page (app name, version, ...). Empty (default) shows nothing. Falcon
+  passes its app name, version, build date and commit there. (#337)
+
+### Changed
+
+- The keyboard-shortcut help is now a full-window page instead of a floating
+  overlay. It takes over the content area like the theme browser: panes leave
+  the tree (no redraws, no PTY resizes), with the sections in one or two
+  side-by-side columns under a centered title. While it or the theme browser is
+  up, structural tab/pane commands no-op and the tab bar is hidden; Esc and the
+  toggle close the page. (#336)
+- Falcon's About dialog is gone; the app name, version, build date and commit
+  now render as centered lines below the shortcut columns on the help page, so
+  there is one place for version info instead of two. (#337)
+- Bumped go-gui v0.99.1 → v0.100.1 and go-glyph v1.29.2 → v1.30.0 (#334, #335).
+
+### Fixed
+
+- **IME pre-edit text no longer hides the text after the cursor.** The pre-edit
+  strip was painted over the cells at the cursor, so the text it covered was not
+  visible while the user composed. This looked like the IME typed over it. Now
+  the rest of the line moves right to make room, as it does when the shell
+  inserts the committed text.
+- **The cursor covers all of a wide character.** On a CJK or emoji cell the
+  block and underline cursors covered only the left column, so only half of the
+  glyph was inverted. They now cover both columns. The copy-mode cursor does the
+  same. While composing with an IME, the caret now takes the width of the
+  pre-edit character it is on, not of the grid cell below it.
+- **IME conversion shows the selected clause.** During multi-clause conversion
+  the pre-edit strip had one thin underline from end to end, so it did not show
+  which clause the candidate window was for. The clause that is being converted
+  now has a thick underline, and the other pre-edit text keeps the thin one.
+  This is how macOS, Windows and IBus show marked text. Also, a redraw during
+  composition no longer allocates two new slices. (#326)
+- **The caret no longer covers the selected IME clause.** During conversion the
+  caret sat on the first cell of the selected clause and hid the start of its
+  thick underline, so the clause looked one cell short. The caret is now hidden
+  while a clause is selected, as on macOS and Windows. The candidate window
+  still opens at the clause start. (#329)
+- **A text field beside a Term takes keyboard input.** A click on a `gui.Input`
+  in the same window as a focused pane moved focus to the field, but the pane
+  took it back on the next rebuild, so every key went to the terminal. A pane
+  now takes focus back only when focus is empty or was never its own since the
+  last `SetFocused` change. After the user moves focus to another widget, the
+  pane leaves it there and dims its cursor. A click on the pane, or
+  `SetFocused`, gives the pane the keyboard again. (#323)
+- **CJK characters fill their two cells.** A wide cell now reaches go-glyph with
+  `TextStyle.CellWidth` set, so go-glyph sizes a CJK fallback font so that one
+  ideograph is exactly two cells wide. Before, an ideograph filled only 80–85%
+  of its box and a gap showed after each one. This applies to the text pass, the
+  cursor, the copy-mode cursor and IME pre-edit text. Narrow cells stay as
+  before, so box-drawing lines are not changed. go-glyph is bumped to v1.29.3,
+  which has the fit (go-glyph#207). (#312)
 
 ## [0.19.3] - 2026-11-22
 
 ### Changed
 
-- The macOS `.dmg` is now Apple-silicon only. go-gui dropped Intel Macs, so
-  the amd64 half no longer links and there is nothing to fuse with `lipo`;
-  `build-macos` builds arm64 only. The `.dmg` keeps its filename, and Linux
-  and Windows still ship both architectures. (#320)
+- The macOS `.dmg` is now Apple-silicon only. go-gui dropped Intel Macs, so the
+  amd64 half no longer links and there is nothing to fuse with `lipo`;
+  `build-macos` builds arm64 only. The `.dmg` keeps its filename, and Linux and
+  Windows still ship both architectures. (#320)
 
 ## [0.19.2] - 2026-11-22
 

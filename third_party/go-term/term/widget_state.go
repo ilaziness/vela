@@ -95,8 +95,12 @@ type syncState struct {
 // layout, View reads the window's IME state for change detection, and
 // onDraw reads layoutX/Y for IMESetRect.
 type imeState struct {
-	compText         string  // cached composition text for change detection
-	compCursor       int     // cached composition cursor position
+	compText   string // cached composition text for change detection
+	compCursor int    // cached composition cursor position
+	// compSelLen is the length in runes of the clause being converted, which
+	// starts at compCursor. Zero when no clause is selected. drawIME draws it
+	// with a thick rule (#326).
+	compSelLen       int
 	layoutX, layoutY float32 // widget absolute position (AmendLayout)
 	composing        bool    // whether IME composition is active
 }
@@ -325,6 +329,15 @@ type drawBufs struct {
 	// the viewport (see drawPlaceholders). Kept here so a screen full of
 	// placeholder cells does not allocate every frame.
 	phRects []placeholderRect
+	// imeRunes/imeWidths are drawIME's decoded preedit and per-rune column
+	// widths. drawState aliases them for drawCursor. Kept here so a redraw
+	// while composing does not allocate two slices every frame.
+	imeRunes  []rune
+	imeWidths []int
+	// imeShiftRow is the cursor row as prepareIMEShift redraws it while the
+	// user composes: the cells from the cursor on moved right by the preedit
+	// width. Reused so composing does not allocate a row every frame.
+	imeShiftRow []cell
 }
 
 // Term is a terminal-emulator widget bound to a single pty-backed shell.
@@ -506,11 +519,19 @@ type Term struct {
 	// command, both on the main thread.
 	effFocusID string
 
-	// claimedFocusID is the effective ID this pane last asked go-gui to
-	// focus. It lets columnView tell "focus still parked on this pane under
-	// an old scope" apart from a foreign widget that happens to share the
-	// leaf spelling. Main goroutine only.
-	claimedFocusID string
+	// focusHeld records that the window's focus has been on this pane since the
+	// last SetFocused change. It is what tells a user's move to another widget
+	// (a click on a text field: yield) apart from focus that was never ours yet
+	// (bootstrap, or go-gui's repair of a dead ID: take it). See syncFocus. Main
+	// goroutine only.
+	focusHeld bool
+
+	// focusYielded is set when the user moved focus off this pane to another
+	// widget in the window (#323). While set, the pane stops taking focus back
+	// and draws as unfocused (ownsKeys). It clears when focus comes back, on its
+	// own or through SetFocused. Atomic: the blink and notify paths read it off
+	// the main goroutine.
+	focusYielded atomic.Bool
 
 	// winFocused tracks whether the *window* has focus. It is fed only by the
 	// EventFocused/EventUnfocused pair in HandleWindowEvent, i.e. by real

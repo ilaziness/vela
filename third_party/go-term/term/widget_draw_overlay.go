@@ -188,27 +188,50 @@ func (t *Term) drawScrollbarProgress(ds *drawState, sw, inset float32, thumbVisi
 
 // drawIME renders the IME composition string at the cursor position. Fills
 // the background under the composition, draws each rune, and underlines the
-// full span. Populates ds.ime* fields for consumption by drawCursor.
+// span: a thin rule under unconverted text and a thick one under the clause
+// being converted, [compCursor, compCursor+compSelLen), as the platform IMEs
+// draw marked text (#326). Populates ds.ime* fields for consumption by
+// drawCursor.
 func (t *Term) drawIME(ds *drawState) {
 	if !t.ime.composing {
 		return
 	}
 	g := ds.g
 	ds.imeComposing = true
-	ds.imeRunes = []rune(t.ime.compText)
-	if len(ds.imeRunes) > imeCompRuneLimit {
-		ds.imeRunes = ds.imeRunes[:imeCompRuneLimit]
-	}
-	ds.imeWidths = make([]int, len(ds.imeRunes))
+	// Decode into the reused buffers instead of []rune(compText) and make([]int):
+	// this runs every frame while the user composes, and the cursor blink alone
+	// redraws twice a second.
+	runes := t.draw.imeRunes[:0]
+	widths := t.draw.imeWidths[:0]
 	var totalCols int
-	for i, r := range ds.imeRunes {
+	for _, r := range t.ime.compText {
+		if len(runes) == imeCompRuneLimit {
+			break
+		}
 		w := max(runeWidth(r), 1)
-		ds.imeWidths[i] = w
+		runes = append(runes, r)
+		widths = append(widths, w)
 		totalCols += w
 	}
-	ds.imeCursor = min(t.ime.compCursor, len(ds.imeRunes))
+	t.draw.imeRunes, t.draw.imeWidths = runes, widths
+	ds.imeRunes, ds.imeWidths = runes, widths
+	ds.imeCursor = min(t.ime.compCursor, len(runes))
 
-	if len(ds.imeRunes) == 0 || g.CursorR < ds.renderTop || g.CursorR >= ds.renderRows ||
+	// The selected clause in runes, clipped to the decoded preedit. The
+	// platform may report a range past the rune cap, or a negative start.
+	// Found before the off-screen return below: drawCursor reads imeClauseSel
+	// to decide whether to hide the caret. The length is clipped before it is
+	// added: selStart+compSelLen could wrap int on a 32-bit target when the
+	// platform reports a huge length. selStart <= len(runes) (imeCursor is
+	// clipped above), so the room left is never negative.
+	selStart := max(ds.imeCursor, 0)
+	selEnd := selStart
+	if t.ime.compSelLen > 0 {
+		selEnd = selStart + min(t.ime.compSelLen, len(runes)-selStart)
+	}
+	ds.imeClauseSel = selEnd > selStart
+
+	if len(runes) == 0 || g.CursorR < ds.renderTop || g.CursorR >= ds.renderRows ||
 		!g.viewLive() {
 		return
 	}
@@ -226,14 +249,57 @@ func (t *Term) drawIME(ds *drawState) {
 	cs.Color = g.defaultFG()
 	cs.Underline = false
 
+	// Column of the clause edges, found in the glyph loop below so the strip
+	// is walked once.
+	selC0, selC1 := g.CursorC, g.CursorC
+
 	// Column-accurate rather than accumulating a fractional advance: each
 	// composition glyph starts on a snapped cell origin, like the text pass.
+	// Each rune gets its own cell box, as committed text does, so a CJK
+	// pre-edit glyph is drawn at the size it will have once committed.
 	col := g.CursorC
-	for i, r := range ds.imeRunes {
-		ds.dc.Text(t.colX(col), rowY, t.termRuneStr(r), cs)
-		col += ds.imeWidths[i]
+	for i, r := range runes {
+		if i == selStart {
+			selC0 = col
+		}
+		if i == selEnd {
+			selC1 = col
+		}
+		w := widths[i]
+		ds.dc.Text(t.colX(col), rowY, t.termRuneStr(r),
+			t.cellBox(cs, w, t.spanW(col, col+w)))
+		col += w
 	}
-	t.drawUnderlineDecor(ds.dc, startX, rowY, stripW, ulSingle, cs.Color)
+	if selEnd == len(runes) {
+		selC1 = col
+	}
+
+	if selEnd <= selStart {
+		t.drawUnderlineDecor(ds.dc, startX, rowY, stripW, ulSingle, cs.Color)
+		return
+	}
+	// Thin rule either side of the clause, thick rule under it. Each edge is
+	// a snapped column origin, so the three rules tile with no seam.
+	if selC0 > g.CursorC {
+		t.drawUnderlineDecor(ds.dc, startX, rowY, t.colX(selC0)-startX, ulSingle, cs.Color)
+	}
+	t.drawIMEClauseRule(ds.dc, t.colX(selC0), rowY, t.spanW(selC0, selC1), cs.Color)
+	if end := g.CursorC + totalCols; selC1 < end {
+		t.drawUnderlineDecor(ds.dc, t.colX(selC1), rowY, t.spanW(selC1, end), ulSingle, cs.Color)
+	}
+}
+
+// drawIMEClauseRule draws the thick rule under the clause being converted. It
+// is twice the single underline's thickness and grows upward from the single
+// rule's bottom edge, so the two sit on one baseline and only the weight
+// differs.
+func (t *Term) drawIMEClauseRule(dc *gui.DrawContext, x, y, w float32, color gui.Color) {
+	thick := t.cellH / 14
+	if thick < 1 {
+		thick = 1
+	}
+	baseY := y + t.cellH - 2*thick - 1 // matches drawUnderlineDecor's ulSingle
+	dc.FilledRect(x, baseY-thick, w, 2*thick, color)
 }
 
 // drawCursor renders the text cursor at the current grid position, honoring
@@ -293,12 +359,28 @@ func (t *Term) drawCursor(ds *drawState) {
 	}
 	if ds.imeComposing && ds.imeCursor >= 0 && ds.imeCursor < len(ds.imeRunes) {
 		cursorCell.Ch = ds.imeRunes[ds.imeCursor]
+		// The caret sits on a preedit rune, not on the grid cell under it, so
+		// it takes that rune's width. A narrow rune over a wide cell would
+		// otherwise get a two-column box, and a wide rune a one-column box.
+		cursorCell.Width = uint8(ds.imeWidths[ds.imeCursor])
+		cursorCell.clusterID = 0
 	}
-	t.drawCursorShape(ds.dc, cc, g.CursorR, cursorCell, g.cursorShape, ds.style)
+	// A wide cell at the clamped last column cannot spill past the right edge.
+	if int(cursorCell.Width) > 1 && cc+int(cursorCell.Width) > ds.cols {
+		cursorCell.Width = uint8(max(ds.cols-cc, 1))
+	}
+	// While a clause is selected the caret is hidden, as macOS and Windows hide
+	// the insertion point during conversion. It would sit on the clause's first
+	// cell and cover the start of its thick rule, so the clause would look one
+	// cell short (#329). The thick rule already shows where the user is.
+	if !ds.imeClauseSel {
+		t.drawCursorShape(ds.dc, cc, g.CursorR, cursorCell, g.cursorShape, ds.style)
+	}
 
 	// Stage the candidate-window rect for onDraw to report after it drops
 	// grid.Mu. IMESetRect reaches the platform, so calling it here would
-	// hold the grid lock across a go-gui call.
+	// hold the grid lock across a go-gui call. Staged even when the caret is
+	// hidden: the candidate window still anchors at the clause start.
 	if ds.imeComposing {
 		ds.pendingIME = true
 		ds.imeX = t.ime.layoutX + float32(cc)*t.cellW
@@ -592,12 +674,16 @@ func (t *Term) drawCursorShape(dc *gui.DrawContext, col, row int, cell cell,
 	// cell it inverts instead of straddling a pixel boundary.
 	x := t.colX(col)
 	y := t.rowY(row, 0)
-	cw := t.colX(col+1) - x
+	// A wide cell (CJK, emoji) spans two columns, and the block and underline
+	// must cover both. A one-column box inverted only the left half of the
+	// glyph. Width 0 is a continuation cell: the cursor sits on that one column.
+	span := max(int(cell.Width), 1)
+	cw := t.colX(col+span) - x
 	ch := t.rowY(row+1, 0) - y
 
 	// Dim the cursor to 40% when the terminal doesn't have pane focus.
 	opacity := float32(1.0)
-	if !t.focused.Load() {
+	if !t.ownsKeys() {
 		opacity = 0.4
 	}
 
@@ -626,7 +712,7 @@ func (t *Term) drawCursorShape(dc *gui.DrawContext, col, row int, cell cell,
 		dc.FilledRect(x, y, cw, ch, fillColor.WithOpacity(opacity))
 		cs := style
 		cs.Color = t.grid.bgOf(cell)
-		cs.EmojiBoxWidth = t.spanW(col, col+int(cell.Width))
+		cs = t.cellBox(cs, int(cell.Width), t.spanW(col, col+int(cell.Width)))
 		dc.Text(x, y, t.cellText(cell), cs)
 	}
 }
@@ -834,13 +920,15 @@ func (t *Term) drawCopyCursor(ds *drawState) {
 
 	// Steady, never blinking: it marks a position the user is aiming with, and
 	// a blinking target is harder to track than a still one.
-	ds.dc.FilledRect(x, y, t.colX(cc+1)-x, t.rowY(vr+1, ds.renderYOff)-y,
+	cell := maskGlyph(g.ViewCellAt(vr, cc), ds.blinkOff)
+	// Cover every column of a wide cell, as the text cursor does.
+	span := clamp(int(cell.Width), 1, max(ds.cols-cc, 1))
+	ds.dc.FilledRect(x, y, t.colX(cc+span)-x, t.rowY(vr+1, ds.renderYOff)-y,
 		g.ov.copyCurFill)
 
-	cell := maskGlyph(g.ViewCellAt(vr, cc), ds.blinkOff)
 	cs := ds.style
 	cs.Color = g.Theme.DefaultBG
-	cs.EmojiBoxWidth = t.spanW(cc, cc+int(cell.Width))
+	cs = t.cellBox(cs, int(cell.Width), t.spanW(cc, cc+int(cell.Width)))
 	ds.dc.Text(x, y, t.cellText(cell), cs)
 }
 
