@@ -15,18 +15,49 @@ func TestIsOpenAIReasoningModel(t *testing.T) {
 		want  bool
 	}{
 		{"gpt-4o", false},
+		{"gpt-4.1", false},
+		{"gpt-4o-mini", false},
+		{"gpt-3.5-turbo", false},
+		{"chatgpt-4o-latest", false},
+		{"ft:gpt-4o-2024-08-06:org:name", false},
 		{"o1", true},
 		{"o1-mini", true},
 		{"o3-mini", true},
 		{"o4-mini", true},
 		{"gpt-5", true},
+		{"gpt-5.2", true},
+		{"gpt-6-luna", true},
 		{"openai/o3-mini", true},
 		{"O1-PREVIEW", true},
+		{"custom-gateway-model", true},
 	}
 	for _, tc := range cases {
 		if got := isOpenAIReasoningModel(tc.model); got != tc.want {
 			t.Fatalf("%q: got %v want %v", tc.model, got, tc.want)
 		}
+	}
+}
+
+func TestBuildGenConfigOpenAIUnknownDefaultsToReasoning(t *testing.T) {
+	t.Parallel()
+	cfg := &Config{
+		Provider:    ProviderOpenAI,
+		Model:       "gpt-6-luna",
+		Temperature: 0.4,
+		MaxTokens:   512,
+	}
+	got, ok := cfg.buildGenConfig().(*openai.ChatCompletionNewParams)
+	if !ok || got == nil {
+		t.Fatalf("unexpected type %T", cfg.buildGenConfig())
+	}
+	if got.ReasoningEffort != "" {
+		t.Fatalf("ReasoningEffort should be unset, got %#v", got.ReasoningEffort)
+	}
+	if !got.MaxCompletionTokens.Valid() || got.MaxCompletionTokens.Or(0) != 512 {
+		t.Fatalf("MaxCompletionTokens=%#v", got.MaxCompletionTokens)
+	}
+	if got.MaxTokens.Valid() || got.Temperature.Valid() {
+		t.Fatalf("legacy sampling params should be unset, MaxTokens=%#v Temperature=%#v", got.MaxTokens, got.Temperature)
 	}
 }
 
@@ -42,8 +73,8 @@ func TestBuildGenConfigOpenAIReasoningUsesMaxCompletionTokens(t *testing.T) {
 	if !ok || got == nil {
 		t.Fatalf("unexpected type %T", cfg.buildGenConfig())
 	}
-	if got.ReasoningEffort != openai.ReasoningEffortMedium {
-		t.Fatalf("ReasoningEffort=%#v", got.ReasoningEffort)
+	if got.ReasoningEffort != "" {
+		t.Fatalf("ReasoningEffort should be unset, got %#v", got.ReasoningEffort)
 	}
 	if !got.MaxCompletionTokens.Valid() || got.MaxCompletionTokens.Or(0) != 1024 {
 		t.Fatalf("MaxCompletionTokens=%#v", got.MaxCompletionTokens)
@@ -157,11 +188,17 @@ func TestOllamaThinkOption(t *testing.T) {
 		effort  bool // ThinkEffort vs ThinkEnabled
 	}{
 		{"llama3.2", true, false},
+		{"llama4", true, false},
 		{"qwen2.5:7b", true, false},
+		{"mistral", true, false},
+		{"gemma3", true, false},
+		{"qwen3", false, false},
+		{"gemma4", false, false},
 		{"deepseek-r1", false, false},
 		{"deepseek-r1:14b", false, false},
 		{"qwq:32b", false, false},
 		{"magistral", false, false},
+		{"custom-local", false, false},
 		{"gpt-oss:20b", false, true},
 		{"GPT-OSS-120B", false, true},
 	}
@@ -202,6 +239,18 @@ func TestBuildGenConfigOllamaSkipsThinkByDefault(t *testing.T) {
 	}
 }
 
+func TestBuildGenConfigOllamaThinksByDefault(t *testing.T) {
+	t.Parallel()
+	cfg := &Config{Provider: ProviderOllama, Model: "qwen3"}
+	got, ok := cfg.buildGenConfig().(*ollama.GenerateContentConfig)
+	if !ok || got == nil {
+		t.Fatalf("unexpected type %T", cfg.buildGenConfig())
+	}
+	if got.Think == nil || !got.Think.IsEnabled() {
+		t.Fatalf("Think should be enabled for qwen3, got %#v", got.Think)
+	}
+}
+
 func TestIsGoogleThinkingModel(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -210,10 +259,13 @@ func TestIsGoogleThinkingModel(t *testing.T) {
 	}{
 		{"gemini-1.5-flash", false},
 		{"gemini-2.0-flash", false},
+		{"gemini-2.0-flash-lite", false},
 		{"gemini-2.5-flash", true},
 		{"gemini-2.5-pro", true},
 		{"googleai/gemini-2.5-flash-lite", true},
 		{"gemini-3-pro-preview", true},
+		{"gemini-3.8-flash", true},
+		{"custom-gemini", true},
 	}
 	for _, tc := range cases {
 		if got := isGoogleThinkingModel(tc.model); got != tc.want {
@@ -228,7 +280,7 @@ func TestBuildGenConfigGoogleThinkingOnlyWhenSupported(t *testing.T) {
 	if plain.ThinkingConfig != nil {
 		t.Fatalf("ThinkingConfig should be unset for 2.0, got %#v", plain.ThinkingConfig)
 	}
-	thinking := (&Config{Provider: ProviderGoogle, Model: "gemini-2.5-flash"}).buildGenConfig().(*genai.GenerateContentConfig)
+	thinking := (&Config{Provider: ProviderGoogle, Model: "gemini-3.8-flash"}).buildGenConfig().(*genai.GenerateContentConfig)
 	if thinking.ThinkingConfig == nil || !thinking.ThinkingConfig.IncludeThoughts {
 		t.Fatalf("ThinkingConfig=%#v", thinking.ThinkingConfig)
 	}

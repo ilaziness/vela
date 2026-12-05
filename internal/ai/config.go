@@ -96,52 +96,69 @@ func (c *Config) EffectiveAllowedDirs() []string {
 	return tool.SanitizeAllowedDirs(c.Filesystem.AllowedDirs)
 }
 
-// isOpenAIReasoningModel reports models that use the Responses/completions
-// reasoning API shape (o-series / gpt-5), where MaxTokens is rejected.
+// isOpenAIReasoningModel reports models that reject max_tokens/temperature
+// and need MaxCompletionTokens. Default is true (GPT-5+/GPT-6/o-series).
+// gpt-4o/4.1 still use the legacy sampling fields.
 func isOpenAIReasoningModel(model string) bool {
 	m := strings.ToLower(strings.TrimSpace(model))
 	m = strings.TrimPrefix(m, "openai/")
+	if rest, ok := strings.CutPrefix(m, "ft:"); ok {
+		m, _, _ = strings.Cut(rest, ":")
+	}
 	switch {
-	case strings.HasPrefix(m, "o1"),
-		strings.HasPrefix(m, "o3"),
-		strings.HasPrefix(m, "o4"),
-		strings.HasPrefix(m, "gpt-5"):
+	case strings.Contains(m, "gpt-4"),
+		strings.HasPrefix(m, "gpt-3"),
+		strings.HasPrefix(m, "chatgpt-4"):
+		return false
+	default:
+		return true
+	}
+}
+
+// ollamaThinkOption enables think for current models. Legacy families that
+// still 400 on think:true (llama3/4, qwen2.5, gemma2/3, …) are skipped.
+// gpt-oss uses named effort levels instead of a boolean.
+func ollamaThinkOption(model string) *ollama.ThinkOption {
+	m := strings.ToLower(strings.TrimSpace(model))
+	base, _, _ := strings.Cut(m, ":")
+	if ollamaNoThinkModel(base) {
+		return nil
+	}
+	if strings.Contains(base, "gpt-oss") {
+		return ollama.ThinkEffort("medium")
+	}
+	return ollama.ThinkEnabled(true)
+}
+
+func ollamaNoThinkModel(base string) bool {
+	switch {
+	case strings.HasPrefix(base, "llama"),
+		strings.HasPrefix(base, "qwen2"),
+		strings.HasPrefix(base, "mistral"),
+		strings.HasPrefix(base, "mixtral"),
+		strings.HasPrefix(base, "phi"):
+		return true
+	case strings.HasPrefix(base, "gemma4"):
+		return false
+	case strings.HasPrefix(base, "gemma"):
 		return true
 	default:
 		return false
 	}
 }
 
-// ollamaThinkOption returns a Think setting only for models that support it.
-// Non-thinking models (e.g. llama3.2) reject think:true with HTTP 400.
-func ollamaThinkOption(model string) *ollama.ThinkOption {
-	m := strings.ToLower(strings.TrimSpace(model))
-	base, _, _ := strings.Cut(m, ":")
-	switch {
-	case strings.Contains(base, "gpt-oss"):
-		return ollama.ThinkEffort("medium")
-	case strings.Contains(base, "deepseek-r1"),
-		strings.HasPrefix(base, "qwq"),
-		strings.HasPrefix(base, "magistral"):
-		return ollama.ThinkEnabled(true)
-	default:
-		return nil
-	}
-}
-
 // isGoogleThinkingModel reports Gemini models that accept ThinkingConfig.
-// Older models (1.5 / 2.0 / flash-lite class) reject includeThoughts.
+// Default is true (2.5 / 3 / 4). 1.5 and 2.0 reject includeThoughts.
 func isGoogleThinkingModel(model string) bool {
 	m := strings.ToLower(strings.TrimSpace(model))
 	m = strings.TrimPrefix(m, "googleai/")
 	m = strings.TrimPrefix(m, "google/")
 	switch {
-	case strings.Contains(m, "gemini-2.5"),
-		strings.Contains(m, "gemini-3"),
-		strings.Contains(m, "thinking"):
-		return true
-	default:
+	case strings.Contains(m, "gemini-1."),
+		strings.Contains(m, "gemini-2.0"):
 		return false
+	default:
+		return true
 	}
 }
 
@@ -163,12 +180,11 @@ func (c *Config) buildGenConfig() any {
 
 	case ProviderOpenAI, ProviderOpenAICompatible:
 		cfg := &openai.ChatCompletionNewParams{}
-		// o-series / gpt-5 reject temperature and max_tokens; use MaxCompletionTokens.
-		// ReasoningEffort is official OpenAI only — many openai_compatible gateways reject it.
+		// Reasoning-shaped models reject temperature and max_tokens; use
+		// MaxCompletionTokens (Genkit OpenAI plugin / Chat Completions).
+		// Do not set ReasoningEffort: this agent sends tools, and GPT-5.3+ /
+		// GPT-6 reject reasoning_effort + function tools on Chat Completions.
 		if isOpenAIReasoningModel(c.Model) {
-			if c.Provider == ProviderOpenAI {
-				cfg.ReasoningEffort = openai.ReasoningEffortMedium
-			}
 			if c.MaxTokens > 0 {
 				cfg.MaxCompletionTokens = openai.Int(int64(c.MaxTokens))
 			}
