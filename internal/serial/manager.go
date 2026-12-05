@@ -140,6 +140,7 @@ func (m *Manager) HasSession(id string) bool {
 	return ok
 }
 
+// CloseSession closes the port and forgets the session. A missing id is success.
 func (m *Manager) CloseSession(id string) error {
 	v, ok := m.sessions.Load(id)
 	if !ok {

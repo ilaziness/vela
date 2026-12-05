@@ -71,7 +71,12 @@ func (s *Session) Start(_, _ int) error {
 
 func (s *Session) Resize(_, _ int) error { return nil }
 
+// Close releases the port and drops the session from its manager. Idempotent.
+// Tab close and a failed read both come through here.
 func (s *Session) Close() error {
+	if s.manager != nil {
+		return s.manager.CloseSession(s.id)
+	}
 	return s.closePort()
 }
 
@@ -163,7 +168,7 @@ func (s *Session) readLoop() {
 				s.manager.logger.Error("serial read failed",
 					zap.String("id", s.id), zap.Error(readErr))
 			}
-			_ = s.closePort()
+			_ = s.Close()
 			return
 		}
 	}
