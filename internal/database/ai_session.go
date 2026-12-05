@@ -48,6 +48,12 @@ type AISessionRepository interface {
 	GetSession(ctx context.Context, id string) (*AISession, error)
 	ListSessions(ctx context.Context, limit int) ([]*AISession, error)
 	UpdateSession(ctx context.Context, session *AISession) error
+	// UpdateSessionTitleIf sets title only when the current value equals oldTitle.
+	// Returns sql.ErrNoRows when no row matched (missing id or title already changed).
+	UpdateSessionTitleIf(ctx context.Context, id, oldTitle, newTitle string) error
+	// TouchSession bumps updated_at without rewriting title.
+	// Same-second writes may affect 0 rows; that is not treated as missing.
+	TouchSession(ctx context.Context, id string) error
 	UpdateSessionPlan(ctx context.Context, id, planJSON string) error
 	DeleteSession(ctx context.Context, id string) error
 	CreateMessage(ctx context.Context, msg *AIMessage) error
@@ -161,6 +167,34 @@ func (r *SQLiteAISessionRepository) UpdateSession(ctx context.Context, session *
 		return sql.ErrNoRows
 	}
 
+	return nil
+}
+
+// UpdateSessionTitleIf updates title only when it still equals oldTitle.
+func (r *SQLiteAISessionRepository) UpdateSessionTitleIf(ctx context.Context, id, oldTitle, newTitle string) error {
+	result, err := r.db.ExecContext(ctx,
+		`UPDATE ai_sessions SET title = ?, updated_at = ? WHERE id = ? AND title = ?`,
+		newTitle, time.Now().Unix(), id, oldTitle)
+	if err != nil {
+		return fmt.Errorf("update session title failed: %w", err)
+	}
+	rowsAffected, _ := result.RowsAffected()
+	if rowsAffected == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
+// TouchSession bumps updated_at without rewriting title.
+// Does not treat RowsAffected==0 as missing: SQLite reports 0 when the
+// unix timestamp is unchanged.
+func (r *SQLiteAISessionRepository) TouchSession(ctx context.Context, id string) error {
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE ai_sessions SET updated_at = ? WHERE id = ?`,
+		time.Now().Unix(), id)
+	if err != nil {
+		return fmt.Errorf("touch session failed: %w", err)
+	}
 	return nil
 }
 

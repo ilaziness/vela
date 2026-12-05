@@ -159,6 +159,63 @@ func TestUpdateMessageContent(t *testing.T) {
 	}
 }
 
+func TestUpdateSessionTitleIfAndTouchSession(t *testing.T) {
+	db := openTestDB(t)
+	repo := db.AISessionRepo
+	ctx := context.Background()
+
+	sess := &AISession{Title: "truncated"}
+	if err := repo.CreateSession(ctx, sess); err != nil {
+		t.Fatal(err)
+	}
+	before, err := repo.GetSession(ctx, sess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := repo.UpdateSessionTitleIf(ctx, sess.ID, "truncated", "AI Title"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.GetSession(ctx, sess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Title != "AI Title" {
+		t.Fatalf("title=%q", got.Title)
+	}
+
+	// Guard: old title no longer matches → no overwrite.
+	if err := repo.UpdateSessionTitleIf(ctx, sess.ID, "truncated", "other"); !IsNotFound(err) {
+		t.Fatalf("err=%v want not found", err)
+	}
+	got2, err := repo.GetSession(ctx, sess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got2.Title != "AI Title" {
+		t.Fatalf("title overwritten: %q", got2.Title)
+	}
+
+	if err := repo.TouchSession(ctx, sess.ID); err != nil {
+		t.Fatal(err)
+	}
+	// Same-second rewrite must not fail (SQLite RowsAffected may be 0).
+	if err := repo.TouchSession(ctx, sess.ID); err != nil {
+		t.Fatalf("idempotent touch: %v", err)
+	}
+	got3, err := repo.GetSession(ctx, sess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got3.Title != "AI Title" {
+		t.Fatalf("touch rewrote title: %q", got3.Title)
+	}
+	if !got3.UpdatedAt.After(before.UpdatedAt) && got3.UpdatedAt != before.UpdatedAt {
+		// updated_at should be >= previous; allow equal on same-second clocks
+		t.Fatalf("updated_at=%v before=%v", got3.UpdatedAt, before.UpdatedAt)
+	}
+}
+
 func TestUpdateSessionPlanPreservedAcrossTitleUpdate(t *testing.T) {
 	db := openTestDB(t)
 	repo := db.AISessionRepo

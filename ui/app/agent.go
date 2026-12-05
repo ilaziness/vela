@@ -64,11 +64,32 @@ func (c *Controller) AgentEmit(chunk agent.AIStreamChunkData) {
 	}
 	w.QueueCommand(func(w *gui.Window) {
 		st := gui.State[State](w)
+		if chunk.Type == ai.EventSessionTitle {
+			c.applySessionTitle(st, chunk.SessionID, chunk.Title)
+			return
+		}
 		if st.AgentChat == nil || st.AgentChat.SessionID != chunk.SessionID {
 			return
 		}
 		st.AgentChat.Apply(chunk)
 	})
+}
+
+// applySessionTitle updates the history list always, and the open chat header
+// when that session is selected. Must not go through Chat.Apply.
+func (c *Controller) applySessionTitle(st *State, sessionID, title string) {
+	if sessionID == "" || title == "" {
+		return
+	}
+	for _, sess := range st.AgentSessions {
+		if sess != nil && sess.ID == sessionID {
+			sess.Title = title
+			break
+		}
+	}
+	if st.AgentChat != nil && st.AgentChat.SessionID == sessionID {
+		st.AgentChat.SessionTitle = title
+	}
 }
 
 // AgentToggle opens or closes the assistant side panel.
@@ -573,7 +594,7 @@ func (c *Controller) AgentBindInfo(st *State) (label, status string, sessID stri
 	return label, status, sessID
 }
 
-// agentRefreshSessions reloads the picker list after a run (titles update).
+// agentRefreshSessions reloads the picker list after a run (order / titles from DB).
 func (c *Controller) agentRefreshSessions(w *gui.Window) {
 	svc := c.agentService()
 	if svc == nil {
@@ -585,7 +606,17 @@ func (c *Controller) agentRefreshSessions(w *gui.Window) {
 			return
 		}
 		w.QueueCommand(func(w *gui.Window) {
-			gui.State[State](w).AgentSessions = sessions
+			st := gui.State[State](w)
+			st.AgentSessions = sessions
+			if st.AgentChat == nil {
+				return
+			}
+			for _, sess := range sessions {
+				if sess != nil && sess.ID == st.AgentChat.SessionID {
+					st.AgentChat.SessionTitle = sess.Title
+					return
+				}
+			}
 		})
 	}()
 }

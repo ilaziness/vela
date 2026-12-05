@@ -15,6 +15,7 @@ const (
 	EventToolOutputError     = event.EventToolOutputError
 	EventToolOutputDenied    = event.EventToolOutputDenied
 	EventDone                = event.EventDone
+	EventSessionTitle        = event.EventSessionTitle
 )
 
 // StreamEvent is a structured agent stream payload for the frontend.

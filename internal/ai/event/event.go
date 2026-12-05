@@ -17,6 +17,9 @@ const (
 	// EventDone marks run completion (live Chat and cold resume). Reason is
 	// "cancelled" when the user stopped the run.
 	EventDone = "done"
+	// EventSessionTitle updates the session title (truncated or AI-refined).
+	// Not a transcript chunk; UI must not fold it into Chat.Apply.
+	EventSessionTitle = "session-title"
 )
 
 // StreamEvent is a structured agent stream payload for the frontend.

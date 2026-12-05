@@ -256,9 +256,13 @@ func (p *turnPersister) finalizePreparedLocked(prepared *ai.AgentResponse, cance
 			)
 		}
 	}
-	if session, err := p.repo.GetSession(context.Background(), p.sessionID); err == nil {
-		session.UpdatedAt = time.Now()
-		_ = p.repo.UpdateSession(context.Background(), session)
+	// Bump updated_at only — do not GetSession+UpdateSession, which would
+	// rewrite title and race with async session-title refinement.
+	if err := p.repo.TouchSession(context.Background(), p.sessionID); err != nil {
+		p.logger.Warn("touch session after finalize failed",
+			zap.String("sessionId", p.sessionID),
+			zap.Error(err),
+		)
 	}
 	return last, nil
 }

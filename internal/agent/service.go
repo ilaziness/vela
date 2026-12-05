@@ -37,6 +37,7 @@ type AIStreamChunkData struct {
 	Type       string `json:"type"`
 	ID         string `json:"id,omitempty"`
 	Delta      string `json:"delta,omitempty"`
+	Title      string `json:"title,omitempty"` // EventSessionTitle only
 	ToolCallID string `json:"toolCallId,omitempty"`
 	ToolName   string `json:"toolName,omitempty"`
 	ApprovalID string `json:"approvalId,omitempty"`
@@ -436,6 +437,23 @@ func isNewSessionTitle(title string) bool {
 	return t == "" || t == NewSessionTitleID
 }
 
+const (
+	truncatedSessionTitleRunes = 20
+	sessionTitleRefineTimeout  = 12 * time.Second
+)
+
+// truncateSessionTitle is the immediate placeholder title from the first user message.
+func truncateSessionTitle(msg string) string {
+	runes := []rune(strings.TrimSpace(msg))
+	if len(runes) == 0 {
+		return NewSessionTitleID
+	}
+	if len(runes) > truncatedSessionTitleRunes {
+		runes = runes[:truncatedSessionTitleRunes]
+	}
+	return string(runes)
+}
+
 func (s *Service) CreateSession() (*AISession, error) {
 	session := &database.AISession{Title: NewSessionTitleID}
 	if err := s.sessionRepo.CreateSession(context.Background(), session); err != nil {
@@ -570,7 +588,8 @@ func (s *Service) Chat(req *ChatRequest) (*ChatResponse, error) {
 			userParts = parts
 		}
 	}
-	userMsg, err := s.insertUserChatMessage(sessionID, newMessage, runID, userParts, len(messages) == 0)
+	firstTurn := len(messages) == 0
+	userMsg, err := s.insertUserChatMessage(sessionID, newMessage, runID, userParts, firstTurn)
 	if err != nil {
 		return nil, err
 	}
@@ -607,6 +626,13 @@ func (s *Service) Chat(req *ChatRequest) (*ChatResponse, error) {
 		err := usererr.Coded("ai.engine_not_ready", "AI engine is not ready")
 		s.persistAndSealFailedTurn(sessionID, runID, err)
 		return nil, err
+	}
+	// After engine is ready: refine in parallel with the rest of Chat/Run.
+	// Starting earlier (in insert) races cold start — engineReady is still false.
+	if firstTurn {
+		if truncated := truncateSessionTitle(newMessage); truncated != NewSessionTitleID {
+			go s.refineSessionTitle(sessionID, truncated, newMessage)
+		}
 	}
 	// Short timeout: do not block Chat for a full MCP reconnect budget.
 	ctxMCP, cancelMCP := context.WithTimeout(context.Background(), 10*time.Second)
@@ -848,18 +874,91 @@ func (s *Service) insertUserChatMessage(sessionID, newMessage, runID string, use
 	}
 	if updateTitle {
 		if session, err := s.sessionRepo.GetSession(context.Background(), sessionID); err == nil && isNewSessionTitle(session.Title) {
-			title := []rune(newMessage)
-			if len(title) > 20 {
-				title = title[:20]
+			truncated := truncateSessionTitle(newMessage)
+			session.Title = truncated
+			if err := s.sessionRepo.UpdateSession(context.Background(), session); err != nil {
+				if database.IsStorageError(err) {
+					s.logger.Error("persist truncated session title failed",
+						zap.String("sessionId", sessionID),
+						zap.Error(err),
+					)
+				} else {
+					s.logger.Warn("persist truncated session title failed",
+						zap.String("sessionId", sessionID),
+						zap.Error(err),
+					)
+				}
+			} else {
+				s.emitSessionTitle(sessionID, truncated)
 			}
-			session.Title = string(title)
-			if session.Title == "" {
-				session.Title = NewSessionTitleID
-			}
-			_ = s.sessionRepo.UpdateSession(context.Background(), session)
 		}
 	}
 	return userMsg, nil
+}
+
+func (s *Service) emitSessionTitle(sessionID, title string) {
+	s.emitAIStream(AIStreamChunkData{
+		SessionID: sessionID,
+		Type:      ai.EventSessionTitle,
+		Title:     title,
+	})
+}
+
+// refineSessionTitle asks the model for a short title and replaces the truncated
+// placeholder when it still matches. Uses an independent timeout context so
+// stopping the main Chat does not cancel title generation.
+func (s *Service) refineSessionTitle(sessionID, truncated, newMessage string) {
+	if truncated == NewSessionTitleID {
+		return
+	}
+	s.engineMu.Lock()
+	engine := s.engine
+	ready := engine != nil && engine.IsEnabled()
+	s.engineMu.Unlock()
+	if !ready {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), sessionTitleRefineTimeout)
+	defer cancel()
+
+	title, err := engine.GenerateTitle(ctx, newMessage)
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			s.logger.Warn("session title refine timed out",
+				zap.String("sessionId", sessionID),
+			)
+			return
+		}
+		s.logger.Warn("session title refine failed",
+			zap.String("sessionId", sessionID),
+			zap.Error(err),
+		)
+		return
+	}
+	if title == truncated {
+		return
+	}
+
+	err = s.sessionRepo.UpdateSessionTitleIf(context.Background(), sessionID, truncated, title)
+	if err != nil {
+		if database.IsNotFound(err) {
+			return
+		}
+		if database.IsStorageError(err) {
+			s.logger.Error("session title refine persist failed",
+				zap.String("sessionId", sessionID),
+				zap.Error(err),
+			)
+			return
+		}
+		s.logger.Warn("session title refine persist failed",
+			zap.String("sessionId", sessionID),
+			zap.Error(err),
+		)
+		return
+	}
+	s.emitSessionTitle(sessionID, title)
 }
 
 // persistableChatErrorText is the assistant bubble text for a failed turn.
