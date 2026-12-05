@@ -59,7 +59,7 @@ type TerminalConfig struct {
 }
 
 const (
-	defaultTerminalScrollback = 10000
+	defaultTerminalScrollback = 5000
 	minTerminalScrollback     = 100
 	maxTerminalScrollback     = 100000
 )

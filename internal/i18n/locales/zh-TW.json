@@ -669,7 +669,7 @@
   "settings.terminal.record_input_warning": "警告：錄製可能記錄密碼等敏感輸入。",
   "settings.terminal.save_success": "儲存成功",
   "settings.terminal.scrollback": "回滾行數",
-  "settings.terminal.scrollback_placeholder": "例如 10000",
+  "settings.terminal.scrollback_placeholder": "例如 5000",
   "settings.terminal.theme": "主題",
   "settings.terminal.title": "終端",
   "sftp.cannot_edit_dir": "不能編輯目錄",

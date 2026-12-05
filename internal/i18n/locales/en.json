@@ -669,7 +669,7 @@
   "settings.terminal.record_input_warning": "Warning: recordings may capture passwords and other sensitive input.",
   "settings.terminal.save_success": "Saved",
   "settings.terminal.scrollback": "Scrollback",
-  "settings.terminal.scrollback_placeholder": "e.g. 10000",
+  "settings.terminal.scrollback_placeholder": "e.g. 5000",
   "settings.terminal.theme": "Theme",
   "settings.terminal.title": "Terminal",
   "sftp.cannot_edit_dir": "Cannot edit a directory",

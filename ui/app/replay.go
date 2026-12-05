@@ -265,6 +265,7 @@ func (c *Controller) PlayRecording(w *gui.Window, path, targetTabID string) {
 		CursorLocked:    termCfg.CursorLock,
 		// A replay is playback, not a session: never start a recording on it.
 		RecordInput: false,
+		OnTitle:     func(string) {},
 		OnClickFocus: func() {
 			if tm == nil {
 				return

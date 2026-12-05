@@ -415,7 +415,7 @@ func (c *Controller) termRuntime() (config.TerminalConfig, term.NamedTheme) {
 	cfg, theme := c.termCfg, c.termTheme
 	c.mu.Unlock()
 	if cfg.Scrollback <= 0 {
-		cfg.Scrollback = 10000
+		cfg.Scrollback = config.Default().Terminal.Scrollback
 	}
 	if theme.Name == "" {
 		theme = defaultTermTheme()
@@ -448,6 +448,10 @@ func (c *Controller) attachSession(w *gui.Window, st *State, sess termio.Session
 		// t.cfg.RecordInput, so the setting must arrive here to take
 		// effect for manually started recordings too.
 		RecordInput: termCfg.RecordInput,
+		// Swallow OSC 0/1/2. Nil OnTitle makes go-term SetTitle the OS
+		// window, which Task Manager then shows as a fake child named
+		// like the remote prompt (user@host: cwd).
+		OnTitle: func(string) {},
 		// The terminal draws on a canvas whose click handler consumes the
 		// press, which stops go-gui's press-to-focus walk before it reaches
 		// this pane's focusable container. Without this the pane never got
