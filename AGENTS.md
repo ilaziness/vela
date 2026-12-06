@@ -156,6 +156,8 @@
 
 **重要**：使用这里列出的命令，不要用其他的。
 
+**收尾硬规则**：代码改完后必须编译生成可执行文件（`make build` 或下方 `go build … -o ./bin/Vela`），不要只跑测试或 fmt 就结束；用户要能直接运行最新二进制验证。
+
 ```bash
 # 编译（-s -w 去掉符号表/调试信息，减小体积）
 go build -trimpath -ldflags "-s -w" -o ./bin/Vela.exe . #windows
@@ -168,6 +170,7 @@ go fmt ./...
 golangci-lint run
 go build -trimpath -ldflags "-s -w" -o ./bin/Vela.exe . #windows
 go build -trimpath -ldflags "-s -w" -o ./bin/Vela . #linux
+# 或 make build —— 验证步骤同样要以产出 bin/Vela（或 Vela.exe）收尾
 ```
 
 ### UI 无头验证（改界面必须出图 + 量几何）

@@ -10,12 +10,13 @@ import (
 	"github.com/ilaziness/vela/ui/layout"
 )
 
-// Minimum column widths; name (0), fingerprint (2) and comment (3)
-// share leftover width proportionally.
-var keysColMin = []float32{130, 88, 320, 72, 128, 300}
+// Fixed column widths sized to typical content (name / algo / full
+// SHA256 fingerprint / comment / created / action buttons). Kept fixed
+// so a narrow pane scrolls instead of crushing name/time text.
+var keysColMin = []float32{210, 72, 420, 80, 145, 260}
 
 func panelKeys(w *gui.Window, d *Deps, st *State) gui.View {
-	cols := resolveColWidths(w, keysColMin, 0, 2, 3)
+	cols := keysColMin
 	algoOpts := []gui.SelectOption{
 		{Label: "Ed25519", Value: "ed25519"},
 		{Label: "ECDSA P-256", Value: "ecdsa-p256"},

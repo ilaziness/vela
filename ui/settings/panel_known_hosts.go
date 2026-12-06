@@ -7,39 +7,41 @@ import (
 	"github.com/ilaziness/vela/ui/layout"
 )
 
-// Minimum column widths; all data columns share leftover width
-// proportionally (key data has the largest minimum).
-var knownHostsColMin = []float32{150, 90, 210, 300, 72}
+const (
+	knownHostsActW float32 = 72
+	// Cap displayed authorized_keys length; ECDSA/Ed25519 fit fully,
+	// longer RSA lines truncate (full blob is still in known_hosts file).
+	knownHostsKeyMaxRunes = 400
+)
 
 func panelKnownHosts(w *gui.Window, d *Deps, st *State) gui.View {
-	cols := resolveColWidths(w, knownHostsColMin, 0, 1, 2, 3)
 	th := gui.CurrentTheme()
 	rows := []gui.TableRowCfg{
 		gui.TR([]gui.TableCellCfg{
-			thW(i18n.T("settings.known_hosts.col_host"), cols[0]),
-			thW(i18n.T("settings.known_hosts.col_type"), cols[1]),
-			thW(i18n.T("settings.known_hosts.col_fingerprint"), cols[2]),
-			thW(i18n.T("settings.known_hosts.col_key"), cols[3]),
-			thW(i18n.T("settings.known_hosts.col_actions"), cols[4]),
+			thNatural(i18n.T("settings.known_hosts.col_host")),
+			thNatural(i18n.T("settings.known_hosts.col_type")),
+			thNatural(i18n.T("settings.known_hosts.col_fingerprint")),
+			thNatural(i18n.T("settings.known_hosts.col_key")),
+			thW(i18n.T("settings.known_hosts.col_actions"), knownHostsActW),
 		}),
 	}
 	if len(st.KnownHosts) == 0 {
 		rows = append(rows, gui.TR([]gui.TableCellCfg{
-			tdW(i18n.T("settings.known_hosts.empty"), cols[0]),
-			tdW("", cols[1]),
-			tdW("", cols[2]),
-			tdW("", cols[3]),
-			tdW("", cols[4]),
+			tdNatural(i18n.T("settings.known_hosts.empty"), 0),
+			tdNatural("", 0),
+			tdNatural("", 0),
+			tdNatural("", 0),
+			tdW("", knownHostsActW),
 		}))
 	}
 	for i := range st.KnownHosts {
 		e := st.KnownHosts[i]
 		host, keyType := e.Host, e.KeyType
 		rows = append(rows, gui.TR([]gui.TableCellCfg{
-			tdW(e.Host, cols[0]),
-			tdW(e.KeyType, cols[1]),
-			tdW(e.Fingerprint, cols[2]),
-			tdW(e.KeyType+" "+e.KeyData, cols[3]),
+			tdNatural(e.Host, 0),
+			tdNatural(e.KeyType, 0),
+			tdNatural(e.Fingerprint, 0),
+			tdNatural(e.KeyType+" "+e.KeyData, knownHostsKeyMaxRunes),
 			actionCellW(gui.Button(gui.ButtonCfg{
 				ID:      "settings-kh-del-" + host + "-" + keyType,
 				Variant: gui.ButtonGhost,
@@ -48,7 +50,7 @@ func panelKnownHosts(w *gui.Window, d *Deps, st *State) gui.View {
 					ctx.Consume()
 					deleteKnownHost(ctx.Window, d, host, keyType)
 				},
-			}), cols[4]),
+			}), knownHostsActW),
 		}))
 	}
 

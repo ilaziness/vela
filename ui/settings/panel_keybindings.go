@@ -7,11 +7,12 @@ import (
 	keybindui "github.com/ilaziness/vela/ui/keybind"
 )
 
-// Minimum column widths; action label (index 0) absorbs leftover width.
+// Fixed column widths; keybinding labels are short, so columns must not
+// flex with the settings pane (flex overflow caused a horizontal scrollbar).
 var keybindColMin = []float32{300, 160, 80}
 
 func panelKeybindings(w *gui.Window, d *Deps, st *State) gui.View {
-	cols := resolveColWidths(w, keybindColMin, 0)
+	cols := keybindColMin
 	rows := []gui.TableRowCfg{
 		gui.TR([]gui.TableCellCfg{
 			thW(i18n.T("settings.keybindings.col_action"), cols[0]),
@@ -76,7 +77,7 @@ func panelKeybindings(w *gui.Window, d *Deps, st *State) gui.View {
 				toastOK(ctx.Window, i18n.T("settings.keybindings.reset_all_ok"))
 			},
 		}),
-		settingsTable("settings-keybindings-table", rows),
+		settingsTableFit("settings-keybindings-table", rows),
 	})
 }
 

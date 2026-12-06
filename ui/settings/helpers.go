@@ -367,8 +367,7 @@ func resolveColWidths(w *gui.Window, mins []float32, flexIdxs ...int) []float32 
 		}
 	default:
 		// Leftover width is shared by flex columns proportionally to
-		// their minimums, so long-content columns (key data, public
-		// keys) get more than short ones (host, type).
+		// their minimums (long-content columns get more than short ones).
 		var flexSum float32
 		for _, idx := range flexIdxs {
 			if idx >= 0 && idx < len(out) {
@@ -417,15 +416,40 @@ func maxCharsFor(width float32) int {
 	return n
 }
 
+// cellVCenter vertically centers cell Content. go-gui table cells are
+// top-aligned Columns with no VAlign knob; wrapping FillFill+Middle
+// keeps labels aligned with taller action buttons in the same row.
+func cellVCenter(content gui.View) gui.View {
+	return gui.Row(layout.Flush(gui.ContainerCfg{
+		Sizing:  gui.FillFill,
+		VAlign:  gui.VAlignMiddle,
+		Content: []gui.View{content},
+	}))
+}
+
 func thW(label string, width float32) gui.TableCellCfg {
 	th := gui.CurrentTheme()
 	return gui.TableCellCfg{
 		Value:    widthProbe(width),
 		HeadCell: true,
-		Content: gui.Text(gui.TextCfg{
+		Content: cellVCenter(gui.Text(gui.TextCfg{
 			Text:      label,
 			TextStyle: th.TextStyleBody.Bold(),
-		}),
+		})),
+	}
+}
+
+// thNatural sizes the header from its label; data cells that use
+// tdNatural set the real column width via measured Value text.
+func thNatural(label string) gui.TableCellCfg {
+	th := gui.CurrentTheme()
+	return gui.TableCellCfg{
+		Value:    label,
+		HeadCell: true,
+		Content: cellVCenter(gui.Text(gui.TextCfg{
+			Text:      label,
+			TextStyle: th.TextStyleBody.Bold(),
+		})),
 	}
 }
 
@@ -433,17 +457,34 @@ func tdW(value string, width float32) gui.TableCellCfg {
 	th := gui.CurrentTheme()
 	return gui.TableCellCfg{
 		Value: widthProbe(width),
-		Content: gui.Text(gui.TextCfg{
+		Content: cellVCenter(gui.Text(gui.TextCfg{
 			Text:      truncChars(value, maxCharsFor(width)),
 			TextStyle: th.TextStyleBody,
-		}),
+		})),
+	}
+}
+
+// tdNatural sizes the column from the cell text itself (no widthProbe /
+// truncChars mismatch). maxRunes > 0 caps pathological RSA lines.
+func tdNatural(value string, maxRunes int) gui.TableCellCfg {
+	th := gui.CurrentTheme()
+	display := value
+	if maxRunes > 0 {
+		display = truncChars(value, maxRunes)
+	}
+	return gui.TableCellCfg{
+		Value: display,
+		Content: cellVCenter(gui.Text(gui.TextCfg{
+			Text:      display,
+			TextStyle: th.TextStyleBody,
+		})),
 	}
 }
 
 func actionCellW(content gui.View, width float32) gui.TableCellCfg {
 	return gui.TableCellCfg{
 		Value:   widthProbe(width),
-		Content: content,
+		Content: cellVCenter(content),
 	}
 }
 
@@ -451,10 +492,10 @@ func clickCellW(label string, width float32, onClick func(gui.EventCtx)) gui.Tab
 	th := gui.CurrentTheme()
 	return gui.TableCellCfg{
 		Value: widthProbe(width),
-		Content: gui.Text(gui.TextCfg{
+		Content: cellVCenter(gui.Text(gui.TextCfg{
 			Text:      truncChars(label, maxCharsFor(width)),
 			TextStyle: th.TextStyleBody,
-		}),
+		})),
 		OnClick: onClick,
 	}
 }
@@ -467,11 +508,27 @@ func clickCellW(label string, width float32, onClick func(gui.EventCtx)) gui.Tab
 //     takes leftover height — no fixed MaxHeight (that left blank space
 //     below while the table scrolled early).
 //   - Column widths come only from cell.Value probes (see thW/tdW).
+//   - Horizontal separators are FillFixed and follow the table chrome,
+//     so FillFill tables stretch their rules with the pane.
 func settingsTable(id string, rows []gui.TableRowCfg) gui.View {
 	return gui.Table(gui.TableCfg{
 		ID:           id,
 		Data:         rows,
 		Sizing:       gui.FillFill,
+		FreezeHeader: true,
+		BorderStyle:  gui.TableBorderHorizontal,
+		SizeBorder:   1,
+	})
+}
+
+// settingsTableFit sizes width to columns (no pane-stretching rules) and
+// fills remaining height with FreezeHeader so the body scrolls vertically
+// inside panelColumn — FitFit would grow with rows and get clipped.
+func settingsTableFit(id string, rows []gui.TableRowCfg) gui.View {
+	return gui.Table(gui.TableCfg{
+		ID:           id,
+		Data:         rows,
+		Sizing:       gui.FitFill,
 		FreezeHeader: true,
 		BorderStyle:  gui.TableBorderHorizontal,
 		SizeBorder:   1,
