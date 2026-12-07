@@ -116,8 +116,21 @@ func SFTPControls(tab *Tab) bool {
 	return tab != nil && tab.Kind == TabSession && tab.SessID != "" && tab.Protocol == termio.ProtocolSSH
 }
 
+// SFTPCoversStage reports whether the SFTP panel is stacked over the
+// terminal. When the local pane is collapsed the remote pane sits
+// beside the terminal, so the stage stays interactive.
+func SFTPCoversStage(st *State, tab *Tab) bool {
+	if tab == nil || !tab.SFTPOpen {
+		return false
+	}
+	if s := st.SFTP[tab.SessID]; s != nil && s.LocalCollapsed {
+		return false
+	}
+	return true
+}
+
 // OpenSFTP shows the panel for the tab's session. The terminal keeps
-// running underneath; only its focus is released.
+// running; focus follows placeSFTPFocus.
 func (c *Controller) OpenSFTP(w *gui.Window, tabID string) {
 	st := gui.State[State](w)
 	tab := st.TabByID(tabID)
@@ -131,16 +144,25 @@ func (c *Controller) OpenSFTP(w *gui.Window, tabID string) {
 		st.SFTP[sessID] = s
 	}
 	tab.SFTPOpen = true
+	c.placeSFTPFocus(w, st, sessID)
+	ownerKey := s.OwnerKey
+	go c.initSFTP(w, sessID, ownerKey)
+}
+
+// placeSFTPFocus parks the keyboard for the current SFTP layout.
+// Collapsed mode leaves the terminal focused so it stays usable beside
+// the remote pane. Covering mode releases the terminal — an unfocused
+// term drops its focusable ID, and go-gui would otherwise park focus
+// on the first tab stop — and claims the panel so Escape still closes it.
+func (c *Controller) placeSFTPFocus(w *gui.Window, st *State, sessID string) {
+	if s := st.SFTP[sessID]; s != nil && s.LocalCollapsed {
+		c.focusActiveTerm(st)
+		return
+	}
 	if tm := c.TermFor(sessID); tm != nil {
 		tm.SetFocused(false)
 	}
-	// The unfocused terminal drops its focusable ID, so go-gui's
-	// per-frame fixup would move focus to the first tab stop in the
-	// window (the quick-connect refresh button). Claim the panel
-	// instead; it is Focusable and keeps Escape working.
 	w.SetFocus(SFTPPanelID)
-	ownerKey := s.OwnerKey
-	go c.initSFTP(w, sessID, ownerKey)
 }
 
 // CloseSFTP hides the panel and returns focus to the terminal.
@@ -465,6 +487,19 @@ func (c *Controller) SFTPToggleHiddenLocal(w *gui.Window, sessID string) {
 	}
 	s.LocalShowHidden = !s.LocalShowHidden
 	c.refreshLocal(w, sessID, s.LocalDir)
+}
+
+// SFTPToggleLocalPane collapses or expands the local file pane. When
+// collapsed the shell shows the remote pane beside the terminal; when
+// expanded SFTP stacks over the stage again. Focus follows the mode.
+func (c *Controller) SFTPToggleLocalPane(w *gui.Window, sessID string) {
+	st := gui.State[State](w)
+	s := st.SFTP[sessID]
+	if s == nil {
+		return
+	}
+	s.LocalCollapsed = !s.LocalCollapsed
+	c.placeSFTPFocus(w, st, sessID)
 }
 
 // refreshAfterTransfer reloads both panes once a transfer ends.

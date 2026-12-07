@@ -183,10 +183,53 @@ func TestHandleWindowEventSkipsWhenSFTPOpen(t *testing.T) {
 			ID: "t1", Kind: TabSession, SessID: "s1",
 			Status: TabStatusConnected, SFTPOpen: true,
 		}},
+		SFTP: map[string]*SFTPState{},
 	}
 	c := &Controller{}
-	// Must not panic or touch a terminal while the panel is open.
+	// Must not panic or touch a terminal while dual-pane SFTP covers
+	// the stage.
 	c.HandleWindowEvent(&gui.Event{}, st)
+}
+
+func TestSFTPCoversStage(t *testing.T) {
+	tab := &Tab{ID: "t1", Kind: TabSession, SessID: "s1", SFTPOpen: true}
+	st := &State{SFTP: map[string]*SFTPState{"s1": {}}}
+	if !SFTPCoversStage(st, tab) {
+		t.Fatal("dual-pane SFTP should cover the stage")
+	}
+	st.SFTP["s1"].LocalCollapsed = true
+	if SFTPCoversStage(st, tab) {
+		t.Fatal("collapsed local pane should leave the stage uncovered")
+	}
+	tab.SFTPOpen = false
+	if SFTPCoversStage(st, tab) {
+		t.Fatal("closed SFTP should not cover the stage")
+	}
+}
+
+func TestSFTPToggleLocalPaneKeepsSession(t *testing.T) {
+	st := &State{
+		ActiveTab: "t1",
+		Tabs: []Tab{{
+			ID: "t1", Kind: TabSession, SessID: "s1", SFTPOpen: true,
+		}},
+		SFTP: map[string]*SFTPState{"s1": {RemoteDir: "/srv"}},
+	}
+	w := newTestWindow(t, st)
+	c := &Controller{logger: zap.NewNop()}
+	c.SetWindow(w)
+	c.SFTPToggleLocalPane(w, "s1")
+	if !st.SFTP["s1"].LocalCollapsed || st.SFTP["s1"].RemoteDir != "/srv" {
+		t.Fatalf("collapse = %+v", st.SFTP["s1"])
+	}
+	c.OpenSFTP(w, "t1")
+	if !st.SFTP["s1"].LocalCollapsed || !st.Tabs[0].SFTPOpen {
+		t.Fatal("reopen cleared collapsed layout")
+	}
+	c.SFTPToggleLocalPane(w, "s1")
+	if st.SFTP["s1"].LocalCollapsed {
+		t.Fatal("second toggle should expand")
+	}
 }
 
 func TestOnTerminalCwdGating(t *testing.T) {

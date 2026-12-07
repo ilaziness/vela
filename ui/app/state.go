@@ -76,8 +76,9 @@ type Tab struct {
 	// PerfOpen remembers whether this tab's performance panel is shown
 	// on the right-side tool rail.
 	PerfOpen bool
-	// SFTPOpen remembers whether this tab's SFTP panel covers the
-	// terminal stage. The terminal keeps running underneath.
+	// SFTPOpen remembers whether this tab's SFTP panel is shown. Dual
+	// pane stacks over the terminal; collapsed local mode places the
+	// remote pane beside it instead.
 	SFTPOpen bool
 	// TransferOpen remembers whether this tab's transfer panel is shown
 	// on the right-side tool rail.

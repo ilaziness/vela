@@ -729,7 +729,7 @@ func (c *Controller) focusActiveTerm(st *State) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	active := ""
-	if t := st.Active(); t != nil && t.Kind == TabSession && !t.SFTPOpen {
+	if t := st.Active(); t != nil && t.Kind == TabSession && !SFTPCoversStage(st, t) {
 		active = t.SessID
 	}
 	for id, tm := range c.terms {
@@ -752,11 +752,12 @@ func (c *Controller) focusActiveTerm(st *State) {
 }
 
 // HandleWindowEvent routes events to the focused terminal. While the
-// SFTP panel covers the stage the terminal gets nothing: its PTY keeps
-// running, it just does not receive input.
+// dual-pane SFTP panel covers the stage the terminal gets nothing: its
+// PTY keeps running, it just does not receive input. Collapsed SFTP
+// sits beside the terminal, so events still reach it.
 func (c *Controller) HandleWindowEvent(e *gui.Event, st *State) {
 	t := st.Active()
-	if t == nil || t.Kind != TabSession || t.SFTPOpen {
+	if t == nil || t.Kind != TabSession || SFTPCoversStage(st, t) {
 		return
 	}
 	tm := c.TermFor(t.SessID)

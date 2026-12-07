@@ -92,8 +92,13 @@ func panelKey(ctx gui.EventCtx, ctrl *app.Controller, tab *app.Tab) {
 }
 
 // panesRow lays out local | transfer column | remote, with a thin
-// separator on each side of the transfer column.
+// separator on each side of the transfer column. When the local pane
+// is collapsed only the remote pane remains (shell places it beside
+// the terminal).
 func panesRow(w *gui.Window, ctrl *app.Controller, tab *app.Tab, s *app.SFTPState) gui.View {
+	if s.LocalCollapsed {
+		return paneView(w, ctrl, tab, s, true)
+	}
 	th := gui.CurrentTheme()
 	return gui.Row(layout.Flush(gui.ContainerCfg{
 		ID:      "sftp-panes",

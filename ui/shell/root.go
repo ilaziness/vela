@@ -53,9 +53,9 @@ func mainPane(w *gui.Window, ctrl *app.Controller, st *app.State) gui.View {
 
 	// [terminal] [side panel?] | [tool rail?] — the rail belongs to any
 	// live connected session. Commands is protocol-agnostic; sftp /
-	// perf / tunnel / transfers stay SSH-only. The SFTP panel stacks
-	// over the whole stage; the rail and tab bar stay visible and the
-	// terminal keeps running underneath.
+	// perf / tunnel / transfers stay SSH-only. Dual-pane SFTP stacks
+	// over the stage; a collapsed local pane sits beside the terminal.
+	// The rail and tab bar stay visible and the terminal keeps running.
 	if tab != nil && tab.Kind == app.TabSession && tab.SessID != "" {
 		stage := body
 		if tab.Protocol == termio.ProtocolSSH {
@@ -78,13 +78,18 @@ func mainPane(w *gui.Window, ctrl *app.Controller, st *app.State) gui.View {
 				}))
 			}
 			if tab.SFTPOpen {
-				stage = gui.Stack(flush(gui.ContainerCfg{
-					Sizing: gui.FillFill,
-					Content: []gui.View{
-						stage,
-						sftpui.View(w, ctrl, tab),
-					},
-				}))
+				sftpView := sftpui.View(w, ctrl, tab)
+				if app.SFTPCoversStage(st, tab) {
+					stage = gui.Stack(flush(gui.ContainerCfg{
+						Sizing:  gui.FillFill,
+						Content: []gui.View{stage, sftpView},
+					}))
+				} else {
+					stage = gui.Row(flush(gui.ContainerCfg{
+						Sizing:  gui.FillFill,
+						Content: []gui.View{stage, sftpView},
+					}))
+				}
 			}
 		}
 		if tab.CommandsOpen {

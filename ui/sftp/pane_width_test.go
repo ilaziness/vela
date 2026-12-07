@@ -94,3 +94,41 @@ func TestPaneWidthsEqualAndStable(t *testing.T) {
 		}
 	}
 }
+
+func TestCollapsedLocalHidesLocalAndTransfer(t *testing.T) {
+	const winW, winH = 1200, 800
+	w := gui.NewTestWindow(t, gui.WindowCfg{Width: winW, Height: winH, State: &app.State{}})
+	s := &app.SFTPState{
+		RemoteDir:      "/srv",
+		LocalDir:       "/home/u",
+		LocalCollapsed: true,
+		RemoteSelected: map[string]bool{},
+		LocalSelected:  map[string]bool{},
+		RemoteEntries: []sftp.FileInfo{
+			{Name: "a.txt", Mode: "-rw-r--r--", Size: 10, ModTime: "2024-01-02T03:04:05Z"},
+		},
+	}
+	tab := &app.Tab{ID: "tab1", SessID: "sess1"}
+	ctrl := &app.Controller{}
+	root := w.TestRender(func(win *gui.Window) gui.View {
+		return panesRow(win, ctrl, tab, s)
+	})
+	if findLayoutByID(root, "sftp-pane-local") != nil {
+		t.Fatal("local pane should be hidden when collapsed")
+	}
+	if findLayoutByID(root, "sftp-transfer-col") != nil {
+		t.Fatal("transfer column should be hidden when collapsed")
+	}
+	remote := findLayoutByID(root, "sftp-pane-remote")
+	if remote == nil || remote.Shape == nil {
+		t.Fatal("remote pane missing")
+	}
+	if findLayoutByID(root, "tipbtn-sftp-toggle-local") == nil {
+		t.Fatal("toggle button missing")
+	}
+	// Collapsed panesRow is remote-only; it fills the SFTP half, not a
+	// tiny strip.
+	if remote.Shape.Width < 200 {
+		t.Fatalf("remote pane too narrow: %.1f", remote.Shape.Width)
+	}
+}

@@ -68,6 +68,11 @@ type SFTPState struct {
 	LocalInput  string
 	RemoteInput string
 
+	// LocalCollapsed hides the local pane and transfer column so the
+	// shell can place the remote pane beside the terminal instead of
+	// stacking over it.
+	LocalCollapsed bool
+
 	// Double-click tracking (go-gui has no click count).
 	LastLocalClick    string
 	LastLocalClickAt  time.Time
