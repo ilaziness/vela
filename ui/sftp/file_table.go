@@ -140,7 +140,7 @@ func remoteRow(w *gui.Window, ctrl *app.Controller, tab *app.Tab, s *app.SFTPSta
 		e.IsDir,
 		e.Name,
 		e.Mode,
-		formatSize(e.Size),
+		formatEntrySize(e.IsDir, e.Size),
 		formatModTime(e.ModTime),
 		func(ctx gui.EventCtx) {
 			ctx.Consume()
@@ -165,7 +165,7 @@ func localRow(w *gui.Window, ctrl *app.Controller, tab *app.Tab, s *app.SFTPStat
 		e.IsDir,
 		e.Name,
 		"",
-		formatSize(e.Size),
+		formatEntrySize(e.IsDir, e.Size),
 		formatModTime(e.ModTime),
 		func(ctx gui.EventCtx) {
 			ctx.Consume()

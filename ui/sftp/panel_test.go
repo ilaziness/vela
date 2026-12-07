@@ -53,6 +53,12 @@ func TestFormatSizeModTime(t *testing.T) {
 	if got := formatSize(-1); got != "" {
 		t.Fatalf("formatSize(-1) = %q", got)
 	}
+	if got := formatEntrySize(true, 4096); got != "-" {
+		t.Fatalf("formatEntrySize(dir) = %q", got)
+	}
+	if got := formatEntrySize(false, 1024); got == "" || got == "-" {
+		t.Fatalf("formatEntrySize(file) = %q", got)
+	}
 	if got := formatModTime(""); got != "" {
 		t.Fatalf("formatModTime empty = %q", got)
 	}

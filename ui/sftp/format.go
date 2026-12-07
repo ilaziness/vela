@@ -14,6 +14,14 @@ func formatSize(n int64) string {
 	return utils.FormatBytes(n)
 }
 
+// formatEntrySize is the listing size cell: directories show "-", files use formatSize.
+func formatEntrySize(isDir bool, n int64) string {
+	if isDir {
+		return "-"
+	}
+	return formatSize(n)
+}
+
 // formatModTime renders an RFC3339 timestamp for the modified column.
 func formatModTime(ts string) string {
 	if ts == "" {
