@@ -31,8 +31,14 @@ func TestOpenConnectingBookmarkTabParallel(t *testing.T) {
 	if st.Busy {
 		t.Fatal("Busy should stay false for parallel bookmark dials")
 	}
+	if t1.tabID != "t0" {
+		t.Fatalf("first click = %q, want reused idle form t0", t1.tabID)
+	}
 	if t1.tabID == t2.tabID {
-		t.Fatal("expected distinct tabs")
+		t.Fatal("second click should open a new tab once the idle form is taken")
+	}
+	if len(st.Tabs) != 2 {
+		t.Fatalf("tabs = %d, want idle form reused plus one new tab", len(st.Tabs))
 	}
 	tab1 := st.TabByID(t1.tabID)
 	tab2 := st.TabByID(t2.tabID)
@@ -56,6 +62,173 @@ func TestOpenConnectingBookmarkTabParallel(t *testing.T) {
 	}
 	if st.ActiveTab != t2.tabID {
 		t.Fatalf("active = %q, want latest %q", st.ActiveTab, t2.tabID)
+	}
+}
+
+func TestOpenConnectingBookmarkTabReusesEmptyPane(t *testing.T) {
+	st := &State{
+		ActiveTab: "t1",
+		Tabs: []Tab{{
+			ID: "t1", Kind: TabSession, Status: TabStatusIdle, Layout: LayoutSingle,
+			Panes: []Pane{{Status: TabStatusIdle}},
+		}},
+		BookmarkGroups: []*bookmark.Group{{
+			Bookmarks: []bookmark.Bookmark{{ID: "b1", Title: "alpha", User: "root", Protocol: "ssh"}},
+		}},
+	}
+	w := newTestWindow(t, st)
+	c := &Controller{logger: zap.NewNop()}
+
+	ref := c.openConnectingBookmarkTab(w, "b1")
+	if ref.tabID != "t1" || ref.pane != 0 {
+		t.Fatalf("ref = %+v, want t1 pane 0", ref)
+	}
+	if len(st.Tabs) != 1 {
+		t.Fatalf("tabs = %d, want 1", len(st.Tabs))
+	}
+	p := st.TabByID("t1").Panes[0]
+	if p.Status != TabStatusConnecting || p.BookmarkID != "b1" || p.Label != "alpha@root" {
+		t.Fatalf("pane = %+v", p)
+	}
+}
+
+func TestOpenConnectingBookmarkTabReusesActiveEmptyPane(t *testing.T) {
+	st := &State{
+		ActiveTab: "t1",
+		Tabs: []Tab{{
+			ID: "t1", Kind: TabSession, Status: TabStatusIdle, Layout: LayoutSplitH, ActivePane: 1,
+			Panes: []Pane{{Status: TabStatusIdle}, {Status: TabStatusIdle}},
+		}},
+	}
+	w := newTestWindow(t, st)
+	c := &Controller{logger: zap.NewNop()}
+
+	ref := c.openConnectingBookmarkTab(w, "b1")
+	if ref.tabID != "t1" || ref.pane != 1 {
+		t.Fatalf("ref = %+v, want active pane 1", ref)
+	}
+	tab := st.TabByID("t1")
+	if tab.Panes[0].Status != TabStatusIdle {
+		t.Fatal("sibling pane should stay idle")
+	}
+	if tab.Panes[1].Status != TabStatusConnecting || tab.ActivePane != 1 {
+		t.Fatalf("active pane = %+v idx %d", tab.Panes[1], tab.ActivePane)
+	}
+}
+
+func TestOpenConnectingBookmarkTabSkipsBusy(t *testing.T) {
+	statuses := []TabStatus{TabStatusConnecting, TabStatusConnected, TabStatusDisconnected}
+	for _, status := range statuses {
+		st := &State{
+			ActiveTab: "t1",
+			Tabs: []Tab{{
+				ID: "t1", Kind: TabSession, Status: status,
+				Panes: []Pane{{Status: status, SessID: "s1"}},
+			}},
+		}
+		w := newTestWindow(t, st)
+		c := &Controller{logger: zap.NewNop()}
+
+		ref := c.openConnectingBookmarkTab(w, "b1")
+		if ref.tabID == "t1" {
+			t.Fatalf("status %v was reused", status)
+		}
+		if len(st.Tabs) != 2 {
+			t.Fatalf("status %v: tabs = %d, want 2", status, len(st.Tabs))
+		}
+		if got := st.TabByID("t1").Status; got != status {
+			t.Fatalf("status %v changed to %v", status, got)
+		}
+	}
+}
+
+func TestOpenConnectingBookmarkTabPrefersActiveIdle(t *testing.T) {
+	st := &State{
+		ActiveTab: "form",
+		Tabs: []Tab{
+			{ID: "empty", Kind: TabSession, Status: TabStatusIdle, Panes: []Pane{{Status: TabStatusIdle}}},
+			{ID: "form", Kind: TabConnect, Status: TabStatusIdle},
+		},
+	}
+	w := newTestWindow(t, st)
+	c := &Controller{logger: zap.NewNop()}
+
+	ref := c.openConnectingBookmarkTab(w, "b1")
+	if ref.tabID != "form" {
+		t.Fatalf("ref = %+v, want active form", ref)
+	}
+	if len(st.Tabs) != 2 {
+		t.Fatalf("tabs = %d, want 2", len(st.Tabs))
+	}
+	if st.TabByID("empty").Status != TabStatusIdle {
+		t.Fatal("left idle session should stay unused")
+	}
+	if st.TabByID("form").Kind != TabSession {
+		t.Fatal("active form should become a session tab")
+	}
+}
+
+func TestOpenConnectingBookmarkTabUsesLeftmostIdle(t *testing.T) {
+	st := &State{
+		ActiveTab: "live",
+		Tabs: []Tab{
+			{ID: "form", Kind: TabConnect, Status: TabStatusIdle},
+			{ID: "live", Kind: TabSession, Status: TabStatusConnected, Panes: []Pane{{Status: TabStatusConnected, SessID: "s1"}}},
+			{ID: "later", Kind: TabConnect, Status: TabStatusIdle},
+		},
+	}
+	w := newTestWindow(t, st)
+	c := &Controller{logger: zap.NewNop()}
+
+	ref := c.openConnectingBookmarkTab(w, "b1")
+	if ref.tabID != "form" {
+		t.Fatalf("ref = %+v, want leftmost idle form", ref)
+	}
+	if st.TabByID("later").Kind != TabConnect {
+		t.Fatal("later idle form should stay unused")
+	}
+}
+
+func TestOpenOrFocusConnectTabReusesIdleForm(t *testing.T) {
+	st := &State{
+		ActiveTab: "live",
+		Tabs: []Tab{
+			{ID: "form", Kind: TabConnect, Status: TabStatusIdle},
+			{ID: "live", Kind: TabSession, Status: TabStatusConnected, Panes: []Pane{{Status: TabStatusConnected, SessID: "s1"}}},
+		},
+	}
+	w := newTestWindow(t, st)
+	c := &Controller{logger: zap.NewNop()}
+
+	id := c.OpenOrFocusConnectTab(w)
+	if id != "form" || st.ActiveTab != "form" {
+		t.Fatalf("focused %q active %q", id, st.ActiveTab)
+	}
+	if len(st.Tabs) != 2 {
+		t.Fatalf("tabs = %d, want 2", len(st.Tabs))
+	}
+}
+
+func TestOpenOrFocusConnectTabAppendsWhenBusy(t *testing.T) {
+	st := &State{
+		ActiveTab: "live",
+		Tabs: []Tab{
+			{ID: "live", Kind: TabSession, Status: TabStatusConnected, Panes: []Pane{{Status: TabStatusConnected, SessID: "s1"}}},
+		},
+	}
+	w := newTestWindow(t, st)
+	c := &Controller{logger: zap.NewNop()}
+
+	id := c.OpenOrFocusConnectTab(w)
+	if len(st.Tabs) != 2 {
+		t.Fatalf("tabs = %d, want 2", len(st.Tabs))
+	}
+	tab := st.TabByID(id)
+	if tab == nil || tab.Kind != TabConnect || tab.Status != TabStatusIdle {
+		t.Fatalf("new tab = %+v", tab)
+	}
+	if st.ActiveTab != id {
+		t.Fatalf("active = %q, want %q", st.ActiveTab, id)
 	}
 }
 

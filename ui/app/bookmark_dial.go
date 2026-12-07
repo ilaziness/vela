@@ -110,9 +110,10 @@ func (c *Controller) TestBookmark(b bookmark.Bookmark, ctxKey string, onDone fun
 	}()
 }
 
-// ConnectBookmark opens a new Connecting session tab immediately, then
-// dials the bookmark. Multiple clicks run in parallel; the tab shows
-// progress and in-tab errors without waiting for dial success.
+// ConnectBookmark dials a bookmark into an idle tab when one exists,
+// otherwise a new Connecting session tab. A second click while the
+// first slot is already Connecting opens another tab, so parallel
+// clicks still run side by side.
 func (c *Controller) ConnectBookmark(w *gui.Window, id string) {
 	if id == "" {
 		return
@@ -121,12 +122,24 @@ func (c *Controller) ConnectBookmark(w *gui.Window, id string) {
 	c.beginBookmarkConnect(w, target, id)
 }
 
-// openConnectingBookmarkTab creates a fresh single-pane session tab in
-// Connecting state for a tree click. It never reuses a form or an
-// existing pane — each click is a new connection attempt.
+// openConnectingBookmarkTab lands a tree click in an idle tab (blank
+// connect form or empty session pane) when one exists, otherwise
+// appends a fresh single-pane session tab. The slot is Connecting
+// immediately so the next click does not reuse it.
 func (c *Controller) openConnectingBookmarkTab(w *gui.Window, id string) paneRef {
 	st := gui.State[State](w)
 	label, proto := c.lookupBookmarkMeta(w, id)
+	pane := Pane{
+		Status:     TabStatusConnecting,
+		Label:      label,
+		Protocol:   proto,
+		BookmarkID: id,
+	}
+	if ref, ok := idleDialTarget(st); ok {
+		if claimed, ok := c.claimIdleBookmark(w, ref, pane); ok {
+			return claimed
+		}
+	}
 	st.tabSeq++
 	tabID := "tab-sess-" + itoa(st.tabSeq)
 	tab := Tab{
@@ -136,17 +149,47 @@ func (c *Controller) openConnectingBookmarkTab(w *gui.Window, id string) paneRef
 		ActivePane: 0,
 		RatioMain:  0.5,
 		RatioSub:   0.5,
-		Panes: []Pane{{
-			Status:     TabStatusConnecting,
-			Label:      label,
-			Protocol:   proto,
-			BookmarkID: id,
-		}},
+		Panes:      []Pane{pane},
 	}
 	tab.SyncActive()
 	st.Tabs = append(st.Tabs, tab)
 	c.ActivateTab(w, tabID)
 	return paneRef{tabID: tabID, pane: 0}
+}
+
+// claimIdleBookmark fills an idle slot and activates it. A connect form
+// becomes a single-pane session tab so vault-cancel still drops a
+// one-pane placeholder via RemoveTab.
+func (c *Controller) claimIdleBookmark(w *gui.Window, ref paneRef, pane Pane) (paneRef, bool) {
+	st := gui.State[State](w)
+	tab := st.TabByID(ref.tabID)
+	if tab == nil {
+		return paneRef{}, false
+	}
+	if tab.Kind == TabConnect || ref.pane < 0 {
+		*tab = Tab{
+			ID:         tab.ID,
+			Kind:       TabSession,
+			Layout:     LayoutSingle,
+			ActivePane: 0,
+			RatioMain:  0.5,
+			RatioSub:   0.5,
+			Panes:      []Pane{pane},
+		}
+		tab.SyncActive()
+		c.ActivateTab(w, tab.ID)
+		return paneRef{tabID: tab.ID, pane: 0}, true
+	}
+	tab.EnsurePanes()
+	idx := ref.pane
+	if idx < 0 || idx >= len(tab.Panes) || !paneIsEmpty(tab.Panes[idx]) {
+		return paneRef{}, false
+	}
+	tab.Panes[idx] = pane
+	tab.ActivePane = idx
+	tab.SyncActive()
+	c.ActivateTab(w, tab.ID)
+	return paneRef{tabID: tab.ID, pane: idx}, true
 }
 
 // lookupBookmarkMeta resolves a tab title and protocol for a bookmark

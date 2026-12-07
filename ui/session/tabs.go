@@ -223,8 +223,7 @@ func tabAddBtn(th gui.Theme, ctrl *app.Controller) gui.View {
 				},
 				OnClick: func(ctx gui.EventCtx) {
 					ctx.Consume()
-					ctrl.ActivateTab(ctx.Window,
-						gui.State[app.State](ctx.Window).OpenConnectTab(ctrl.NewSSHDraft))
+					ctrl.OpenOrFocusConnectTab(ctx.Window)
 				},
 			}),
 		}

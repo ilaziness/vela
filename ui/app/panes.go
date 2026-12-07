@@ -64,6 +64,84 @@ func dialPaneTarget(st *State) paneRef {
 	return paneRef{pane: -1}
 }
 
+// idleDialTarget finds a tab a bookmark click may reuse: the active tab
+// when it is idle, otherwise the leftmost idle tab. A connect form is
+// pane < 0; an empty session pane is its index. ok is false when every
+// tab is busy (connecting, connected, or awaiting reconnect).
+func idleDialTarget(st *State) (paneRef, bool) {
+	if st == nil {
+		return paneRef{}, false
+	}
+	if ref, ok := idleSlot(st.Active()); ok {
+		return ref, true
+	}
+	for i := range st.Tabs {
+		if st.Tabs[i].ID == st.ActiveTab {
+			continue
+		}
+		if ref, ok := idleSlot(&st.Tabs[i]); ok {
+			return ref, true
+		}
+	}
+	return paneRef{}, false
+}
+
+// idleSlot reports one fillable slot on an idle tab. Disconnected panes
+// are not idle — they still show reconnect state.
+func idleSlot(tab *Tab) (paneRef, bool) {
+	if tab == nil {
+		return paneRef{}, false
+	}
+	if tab.Kind == TabConnect && tab.Status == TabStatusIdle {
+		return paneRef{tabID: tab.ID, pane: -1}, true
+	}
+	if tab.Kind != TabSession || tab.Status != TabStatusIdle {
+		return paneRef{}, false
+	}
+	tab.EnsurePanes()
+	idx := tab.ActivePane
+	if idx >= 0 && idx < len(tab.Panes) && paneIsEmpty(tab.Panes[idx]) {
+		return paneRef{tabID: tab.ID, pane: idx}, true
+	}
+	for i := range tab.Panes {
+		if paneIsEmpty(tab.Panes[i]) {
+			return paneRef{tabID: tab.ID, pane: i}, true
+		}
+	}
+	return paneRef{}, false
+}
+
+// idleConnectTabID is the blank connect form the "+" button should
+// focus instead of opening another one. Prefers the active tab.
+func idleConnectTabID(st *State) string {
+	if st == nil {
+		return ""
+	}
+	if tab := st.Active(); tab != nil && tab.Kind == TabConnect && tab.Status == TabStatusIdle {
+		return tab.ID
+	}
+	for i := range st.Tabs {
+		t := &st.Tabs[i]
+		if t.Kind == TabConnect && t.Status == TabStatusIdle {
+			return t.ID
+		}
+	}
+	return ""
+}
+
+// OpenOrFocusConnectTab activates an existing idle connect form, or
+// appends a new one when none is idle.
+func (c *Controller) OpenOrFocusConnectTab(w *gui.Window) string {
+	st := gui.State[State](w)
+	if id := idleConnectTabID(st); id != "" {
+		c.ActivateTab(w, id)
+		return id
+	}
+	id := st.OpenConnectTab(c.NewSSHDraft)
+	c.ActivateTab(w, id)
+	return id
+}
+
 // markDialTarget flips the dial target to Connecting so the UI shows
 // progress before the goroutine returns.
 func markDialTarget(st *State, target paneRef) {
