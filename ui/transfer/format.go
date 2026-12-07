@@ -76,13 +76,19 @@ func transferStatusText(p transfer.ProgressData) string {
 	}
 	parts := make([]string, 0, 2)
 	if p.TotalSize > 0 {
-		parts = append(parts, fmt.Sprintf("%.0f%%",
-			clamp01(float64(p.Transferred)/float64(p.TotalSize))*100))
+		parts = append(parts, fmt.Sprintf("%.0f%%", transferPercent(p)*100))
 	}
 	if p.Rate > 0 {
 		parts = append(parts, formatRate(p.Rate))
 	}
 	return strings.Join(parts, " ")
+}
+
+func transferPercent(p transfer.ProgressData) float32 {
+	if p.TotalSize <= 0 {
+		return 0
+	}
+	return float32(clamp01(float64(p.Transferred) / float64(p.TotalSize)))
 }
 
 func clamp01(f float64) float64 {

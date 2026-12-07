@@ -10,7 +10,12 @@ import (
 	"github.com/ilaziness/vela/ui/layout"
 )
 
-const transferPanelWidth float32 = 360
+const (
+	transferPanelWidth float32 = 360
+	transferPadH       float32 = 8
+)
+
+var compactGhostPad = gui.PadVH(2, 4)
 
 // TransferPanel is the transfer list panel shown between the terminal
 // and the tool rail, rendered top-to-bottom: header, scrollable list.
@@ -24,9 +29,10 @@ func TransferPanel(ctrl *app.Controller, tab *app.Tab) gui.View {
 		Sizing:  gui.FillFit,
 		VAlign:  gui.VAlignMiddle,
 		Spacing: gui.SpacingTight,
-		Padding: gui.NewPadding(0, 6, 0, 2),
+		Padding: gui.NewPadding(4, transferPadH, 4, transferPadH),
 		Content: []gui.View{
 			gui.Text(gui.TextCfg{
+				ID:        "transfer-title-" + tab.ID,
 				Text:      i18n.T("transfer.title"),
 				TextStyle: th.TextStyleLabel,
 				Sizing:    gui.FillFit,
@@ -41,6 +47,7 @@ func TransferPanel(ctrl *app.Controller, tab *app.Tab) gui.View {
 				Label:         i18n.T("transfer.clear_finished"),
 				Variant:       gui.ButtonGhost,
 				FocusDisabled: true,
+				Padding:       compactGhostPad,
 				OnClick: func(ctx gui.EventCtx) {
 					ctx.Consume()
 					ctrl.SFTPClearFinished(ctx.Window, sessID, false)
@@ -51,6 +58,7 @@ func TransferPanel(ctrl *app.Controller, tab *app.Tab) gui.View {
 				Label:         i18n.T("transfer.clear_failed"),
 				Variant:       gui.ButtonGhost,
 				FocusDisabled: true,
+				Padding:       compactGhostPad,
 				OnClick: func(ctx gui.EventCtx) {
 					ctx.Consume()
 					ctrl.SFTPClearFinished(ctx.Window, sessID, true)
@@ -60,7 +68,13 @@ func TransferPanel(ctrl *app.Controller, tab *app.Tab) gui.View {
 	}))
 
 	if len(transfers) == 0 {
-		body := gui.Label(i18n.T("transfer.empty"), th.TextStyleSecondary)
+		body := gui.Row(layout.Flush(gui.ContainerCfg{
+			Sizing:  gui.FillFit,
+			Padding: gui.NewPadding(8, transferPadH, 8, transferPadH),
+			Content: []gui.View{
+				gui.Label(i18n.T("transfer.empty"), th.TextStyleSecondary),
+			},
+		}))
 		return transferColumn(tab, header, body)
 	}
 
@@ -81,8 +95,7 @@ func TransferPanel(ctrl *app.Controller, tab *app.Tab) gui.View {
 		// so the list scrolled with no bar. Clip still scissors the rows.
 		Clip:    true,
 		Spacing: gui.NoSpacing,
-		// Right gutter keeps rows clear of the overlay scrollbar.
-		Padding: gui.NewPadding(0, 12, 0, 0),
+		Padding: gui.NewPadding(0, transferPadH, 0, transferPadH),
 		Content: rows,
 	}))
 

@@ -11,27 +11,21 @@ import (
 	"github.com/ilaziness/vela/ui/layout"
 )
 
-// transferRow is one queue entry: name, progress bar, status, actions.
+// transferRow is one queue entry: name, path, status, full-width progress bar.
 func transferRow(ctrl *app.Controller, tab *app.Tab, p transfer.ProgressData, idx int) gui.View {
 	th := gui.CurrentTheme()
 	sessID := tab.SessID
 	name := transferDisplayName(p)
-	pct := float32(0)
-	if p.TotalSize > 0 {
-		pct = float32(p.Transferred) / float32(p.TotalSize)
-	}
+	pct := transferPercent(p)
 	status := transferStatusText(p)
 
-	// Ellipsize filename to fit max width
-	maxNameWidth := float32(280)
-	name = layout.Ellipsize(name, maxNameWidth, func(s string) float32 {
-		return ctrl.Window().TextWidth(s, th.TextStyleBody)
+	w := ctrl.Window()
+	name = layout.Ellipsize(name, 240, func(s string) float32 {
+		return w.TextWidth(s, th.TextStyleBody)
 	})
-
-	// Full path shown in the tooltip; the visible path is ellipsized.
 	fullPath := transferPathText(p)
 	pathText := layout.Ellipsize(fullPath, 280, func(s string) float32 {
-		return ctrl.Window().TextWidth(s, th.TextStyleSecondary)
+		return w.TextWidth(s, th.TextStyleSecondary)
 	})
 
 	// Icon color: use different color for upload vs download. The style
@@ -45,90 +39,95 @@ func transferRow(ctrl *app.Controller, tab *app.Tab, p transfer.ProgressData, id
 
 	var actions []gui.View
 	if !p.Done {
-		actions = append(actions, miniBtn(fmt.Sprintf("transfer-t%d-cancel", idx), "×", i18n.T("common.cancel"), func(ctx gui.EventCtx) {
+		actions = append(actions, miniBtn(fmt.Sprintf("transfer-t%d-cancel", idx), gui.IconClose, i18n.T("common.cancel"), func(ctx gui.EventCtx) {
 			ctx.Consume()
 			ctrl.SFTPCancelTransfer(ctx.Window, sessID, p.ID)
 		}))
 	} else {
 		if p.Error != "" {
-			actions = append(actions, miniBtn(fmt.Sprintf("transfer-t%d-retry", idx), "↻", i18n.T("common.retry"), func(ctx gui.EventCtx) {
+			actions = append(actions, miniBtn(fmt.Sprintf("transfer-t%d-retry", idx), gui.IconSync, i18n.T("common.retry"), func(ctx gui.EventCtx) {
 				ctx.Consume()
 				ctrl.SFTPRetryTransfer(ctx.Window, sessID, p.ID)
 			}))
 		}
-		actions = append(actions, miniBtn(fmt.Sprintf("transfer-t%d-dismiss", idx), "✕", i18n.T("transfer.dismiss"), func(ctx gui.EventCtx) {
+		actions = append(actions, miniBtn(fmt.Sprintf("transfer-t%d-dismiss", idx), gui.IconClose, i18n.T("transfer.dismiss"), func(ctx gui.EventCtx) {
 			ctx.Consume()
 			ctrl.SFTPDismissTransfer(ctx.Window, sessID, p.ID)
 		}))
 	}
 
-	// First column: icon + name on same line, path below, progress bar below
-	leftCol := gui.Column(layout.Flush(gui.ContainerCfg{
-		Sizing:  gui.FillFill,
-		Spacing: gui.SpacingTight,
+	top := gui.Row(layout.Flush(gui.ContainerCfg{
+		Sizing:  gui.FillFit,
+		VAlign:  gui.VAlignMiddle,
+		Spacing: gui.SpacingMedium,
 		Content: []gui.View{
-			gui.Row(layout.Flush(gui.ContainerCfg{
+			gui.Column(layout.Flush(gui.ContainerCfg{
 				Sizing:  gui.FillFit,
-				VAlign:  gui.VAlignMiddle,
 				Spacing: gui.SpacingTight,
 				Content: []gui.View{
-					gui.Text(gui.TextCfg{Text: transferTypeIcon(p.TransferType), TextStyle: iconStyle, Sizing: gui.FitFit}),
-					layout.TipText(fmt.Sprintf("transfer-t%d-name", idx), transferNameTip(p), name, th.TextStyleBody),
+					gui.Row(layout.Flush(gui.ContainerCfg{
+						Sizing:  gui.FillFit,
+						VAlign:  gui.VAlignMiddle,
+						Spacing: gui.SpacingTight,
+						Content: []gui.View{
+							gui.Text(gui.TextCfg{Text: transferTypeIcon(p.TransferType), TextStyle: iconStyle, Sizing: gui.FitFit}),
+							layout.TipText(fmt.Sprintf("transfer-t%d-name", idx), transferNameTip(p), name, th.TextStyleBody),
+						},
+					})),
+					layout.TipText(fmt.Sprintf("transfer-t%d-path", idx), fullPath, pathText, th.TextStyleSecondary),
 				},
 			})),
-			layout.TipText(fmt.Sprintf("transfer-t%d-path", idx), fullPath, pathText, th.TextStyleSecondary),
+			gui.Column(layout.Flush(gui.ContainerCfg{
+				Sizing:  gui.FitFit,
+				Spacing: gui.SpacingTight,
+				HAlign:  gui.HAlignRight,
+				Content: []gui.View{
+					gui.Text(gui.TextCfg{Text: status, TextStyle: th.TextStyleSecondary, Sizing: gui.FitFit}),
+					gui.Row(layout.Flush(gui.ContainerCfg{
+						Sizing:  gui.FitFit,
+						VAlign:  gui.VAlignMiddle,
+						Spacing: gui.SpacingTight,
+						Content: actions,
+					})),
+				},
+			})),
+		},
+	}))
+
+	return gui.Column(layout.Flush(gui.ContainerCfg{
+		ID:      fmt.Sprintf("transfer-t%d", idx),
+		Sizing:  gui.FillFixed,
+		Height:  68,
+		Spacing: gui.SpacingTight,
+		Padding: gui.NewPadding(6, 0, 6, 0),
+		Content: []gui.View{
+			top,
 			gui.ProgressBar(gui.ProgressBarCfg{
 				ID:         fmt.Sprintf("transfer-t%d-bar", idx),
 				Percent:    pct,
-				Sizing:     gui.FillFill,
+				Sizing:     gui.FillFit,
 				Height:     6,
 				TextShow:   false,
 				Indefinite: !p.Done && p.TotalSize <= 0,
 			}),
 		},
 	}))
-
-	// Second column: status + actions
-	rightCol := gui.Column(layout.Flush(gui.ContainerCfg{
-		Sizing:  gui.FitFill,
-		Spacing: gui.SpacingTight,
-		HAlign:  gui.HAlignRight,
-		Content: []gui.View{
-			gui.Text(gui.TextCfg{Text: status, TextStyle: th.TextStyleSecondary, Sizing: gui.FitFit}),
-			gui.Row(layout.Flush(gui.ContainerCfg{
-				Sizing:  gui.FitFit,
-				VAlign:  gui.VAlignMiddle,
-				Spacing: gui.SpacingTight,
-				Content: actions,
-			})),
-		},
-	}))
-
-	return gui.Row(layout.Flush(gui.ContainerCfg{
-		ID:      fmt.Sprintf("transfer-t%d", idx),
-		Sizing:  gui.FillFixed,
-		Height:  64,
-		VAlign:  gui.VAlignMiddle,
-		Spacing: gui.SpacingMedium,
-		Padding: gui.NewPadding(0, 6, 0, 2),
-		Content: []gui.View{
-			leftCol,
-			rightCol,
-		},
-	}))
 }
 
-// miniBtn wraps a button with a hover tooltip, same Interactive
-// contract as tipCell.
-func miniBtn(id, label, tip string, onClick func(gui.EventCtx)) gui.View {
+// miniBtn is a ghost icon button with a hover tooltip.
+func miniBtn(id, icon, tip string, onClick func(gui.EventCtx)) gui.View {
 	return gui.Interactive(id, func(is gui.InteractionState) gui.View {
+		th := gui.CurrentTheme()
 		content := []gui.View{
 			gui.Button(gui.ButtonCfg{
 				ID:            id + "-btn",
-				Label:         label,
 				Variant:       gui.ButtonGhost,
 				FocusDisabled: true,
-				OnClick:       onClick,
+				Padding:       compactGhostPad,
+				Content: []gui.View{
+					gui.Text(gui.TextCfg{Text: icon, TextStyle: th.TextStyleIconSmall}),
+				},
+				OnClick: onClick,
 			}),
 		}
 		if is.Hovered && tip != "" {

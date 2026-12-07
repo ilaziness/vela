@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"math"
 	"sync"
 	"time"
 
@@ -157,25 +156,27 @@ func (r *Registry) remove(id string) {
 }
 
 type Tracker struct {
-	reg          *Registry
-	sessionID    string
-	ownerKey     string
-	id           string
-	transferType string
-	localFile    string
-	remoteFile   string
-	total        int64
-	transferred  int64
-	mutex        sync.Mutex
-	ticker       *time.Ticker
-	done         chan struct{}
-	stopOnce     sync.Once
-	ctx          context.Context
-	cancelFunc   context.CancelFunc
-	cancelled    bool
-	interrupted  bool
-	overwrite    bool
-	err          error
+	reg             *Registry
+	sessionID       string
+	ownerKey        string
+	id              string
+	transferType    string
+	localFile       string
+	remoteFile      string
+	total           int64
+	transferred     int64
+	mutex           sync.Mutex
+	ticker          *time.Ticker
+	done            chan struct{}
+	stopOnce        sync.Once
+	ctx             context.Context
+	cancelFunc      context.CancelFunc
+	cancelled       bool
+	interrupted     bool
+	overwrite       bool
+	err             error
+	lastSampleBytes int64
+	lastSampleTime  time.Time
 }
 
 func (t *Tracker) ID() string           { return t.id }
@@ -218,30 +219,34 @@ func (t *Tracker) markInterrupted() {
 	t.mutex.Unlock()
 }
 
-func (t *Tracker) AddTransferred(n int64) {
-	if n <= 0 {
-		return
-	}
-	t.update(n)
-}
-
 func (t *Tracker) update(n int64) {
 	t.mutex.Lock()
 	t.transferred += n
 	t.mutex.Unlock()
 }
 
-func (t *Tracker) getRate() float64 {
+// bytesPerSec returns the instantaneous transfer rate since the last sample.
+// Progress percent belongs in Transferred/TotalSize, not Rate.
+func (t *Tracker) bytesPerSec() float64 {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
-	if t.total == 0 {
-		return 100.0
+	now := time.Now()
+	if t.lastSampleTime.IsZero() {
+		t.lastSampleBytes = t.transferred
+		t.lastSampleTime = now
+		return 0
 	}
-	rate := float64(t.transferred) * 100.0 / float64(t.total)
-	if rate > 100.0 {
-		rate = 100.0
+	elapsed := now.Sub(t.lastSampleTime).Seconds()
+	if elapsed <= 0 {
+		return 0
 	}
-	return math.Round(rate*100) / 100
+	delta := t.transferred - t.lastSampleBytes
+	t.lastSampleBytes = t.transferred
+	t.lastSampleTime = now
+	if delta <= 0 {
+		return 0
+	}
+	return float64(delta) / elapsed
 }
 
 func (t *Tracker) data(rate float64, done bool, err error) ProgressData {
@@ -267,14 +272,14 @@ func (t *Tracker) data(rate float64, done bool, err error) ProgressData {
 }
 
 func (t *Tracker) startProgress() {
-	t.reg.emit(t.data(t.getRate(), false, nil))
+	t.reg.emit(t.data(t.bytesPerSec(), false, nil))
 	t.ticker = time.NewTicker(500 * time.Millisecond)
 	go func() {
 		defer t.ticker.Stop()
 		for {
 			select {
 			case <-t.ticker.C:
-				t.reg.emit(t.data(t.getRate(), false, nil))
+				t.reg.emit(t.data(t.bytesPerSec(), false, nil))
 			case <-t.done:
 				return
 			}
@@ -291,7 +296,7 @@ func (t *Tracker) Stop(err error) {
 			t.ticker.Stop()
 		}
 		close(t.done)
-		t.reg.emit(t.data(t.getRate(), true, err))
+		t.reg.emit(t.data(t.bytesPerSec(), true, err))
 		t.reg.remove(t.id)
 	})
 }

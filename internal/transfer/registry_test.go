@@ -3,6 +3,7 @@ package transfer
 import (
 	"errors"
 	"testing"
+	"time"
 )
 
 func TestTrackerStopIdempotent(t *testing.T) {
@@ -16,6 +17,26 @@ func TestTrackerStopIdempotent(t *testing.T) {
 	tr.Stop(nil)
 	if n < 2 {
 		t.Fatalf("expected at least create+done events, got %d", n)
+	}
+}
+
+func TestTrackerBytesPerSec(t *testing.T) {
+	fresh := &Tracker{transferred: 100}
+	if got := fresh.bytesPerSec(); got != 0 {
+		t.Fatalf("first sample = %v, want 0", got)
+	}
+
+	tr := &Tracker{
+		transferred:     4096,
+		lastSampleBytes: 0,
+		lastSampleTime:  time.Now().Add(-time.Second),
+	}
+	rate := tr.bytesPerSec()
+	if rate < 4000 || rate > 4200 {
+		t.Fatalf("rate = %v, want about 4096 B/s", rate)
+	}
+	if again := tr.bytesPerSec(); again != 0 {
+		t.Fatalf("idle rate = %v, want 0", again)
 	}
 }
 
