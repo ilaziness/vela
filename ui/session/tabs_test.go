@@ -1,11 +1,15 @@
 package session
 
 import (
+	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/go-gui-org/go-gui/gui"
+	"github.com/go-gui-org/go-gui/gui/backend/soft"
 
+	"github.com/ilaziness/vela/internal/i18n"
 	"github.com/ilaziness/vela/ui/app"
 )
 
@@ -137,5 +141,131 @@ func TestTabChipCloseHitArea(t *testing.T) {
 	}
 	if gap := closeBtn.Shape.X - (title.Shape.X + title.Shape.Width); gap != 0 {
 		t.Fatalf("label→close gap = %.1f, want 0 (tight)", gap)
+	}
+}
+
+// Many frameless tabs must compress inside session-tabs-strip instead of
+// shoving chrome-controls past the window edge.
+func TestTabBarFramelessControlsStayVisible(t *testing.T) {
+	i18n.SetLanguage(i18n.LangEn)
+
+	const n = 12
+	tabs := make([]app.Tab, n)
+	for i := range tabs {
+		id := fmt.Sprintf("t%d", i+1)
+		tabs[i] = app.Tab{
+			ID:     id,
+			Kind:   app.TabSession,
+			Title:  fmt.Sprintf("user%d@192.168.1.%d:22", i+1, i+1),
+			Status: app.TabStatusConnected,
+			SessID: id,
+		}
+	}
+	st := &app.State{
+		Frameless: true,
+		ActiveTab: "t1",
+		Tabs:      tabs,
+	}
+	const winW = 480
+	w := gui.NewTestWindow(t, gui.WindowCfg{
+		Width:  winW,
+		Height: 80,
+		State:  st,
+		OnInit: func(win *gui.Window) {
+			win.SetView(func(win *gui.Window) gui.View {
+				return TabBar(win, &app.Controller{})
+			})
+		},
+	})
+	png := filepath.Join(t.TempDir(), "frameless-tabs-overflow.png")
+	if err := soft.RenderToPNG(w, 2, png); err != nil {
+		t.Fatal(err)
+	}
+
+	root := w.TestRender(nil)
+	bar, ok := findID(root, "session-tabs")
+	if !ok || bar.Shape == nil {
+		t.Fatal("missing session-tabs")
+	}
+	strip, ok := findID(root, "session-tabs-strip")
+	if !ok || strip.Shape == nil {
+		t.Fatal("missing session-tabs-strip")
+	}
+	controls, ok := findID(root, "chrome-controls")
+	if !ok || controls.Shape == nil {
+		t.Fatal("missing chrome-controls")
+	}
+
+	barRight := bar.Shape.X + bar.Shape.Width
+	ctrlRight := controls.Shape.X + controls.Shape.Width
+	if ctrlRight > barRight+1 {
+		t.Fatalf("chrome-controls right=%.1f past session-tabs right=%.1f",
+			ctrlRight, barRight)
+	}
+	if controls.Shape.X+controls.Shape.Width > float32(winW)+1 {
+		t.Fatalf("chrome-controls right=%.1f past window width %d",
+			controls.Shape.X+controls.Shape.Width, winW)
+	}
+
+	var chipsW float32
+	for i := range tabs {
+		chip, ok := findID(root, "tab-chip-"+tabs[i].ID)
+		if !ok || chip.Shape == nil {
+			t.Fatalf("missing tab-chip-%s", tabs[i].ID)
+		}
+		chipsW += chip.Shape.Width
+	}
+	if strip.Shape.Width >= chipsW {
+		t.Fatalf("session-tabs-strip w=%.1f not compressed below chips sum=%.1f",
+			strip.Shape.Width, chipsW)
+	}
+}
+
+// Framed mode still wraps chips in the scroll strip so a crowded bar
+// cannot grow past the window.
+func TestTabBarFramedStripCompresses(t *testing.T) {
+	const n = 12
+	tabs := make([]app.Tab, n)
+	for i := range tabs {
+		id := fmt.Sprintf("t%d", i+1)
+		tabs[i] = app.Tab{
+			ID:     id,
+			Kind:   app.TabSession,
+			Title:  fmt.Sprintf("host-%d.example.com", i+1),
+			Status: app.TabStatusIdle,
+		}
+	}
+	st := &app.State{ActiveTab: "t1", Tabs: tabs}
+	const winW = 480
+	w := gui.NewTestWindow(t, gui.WindowCfg{Width: winW, Height: 80, State: st})
+	root := w.TestRender(func(win *gui.Window) gui.View {
+		return TabBar(win, &app.Controller{})
+	})
+
+	bar, ok := findID(root, "session-tabs")
+	if !ok || bar.Shape == nil {
+		t.Fatal("missing session-tabs")
+	}
+	strip, ok := findID(root, "session-tabs-strip")
+	if !ok || strip.Shape == nil {
+		t.Fatal("missing session-tabs-strip")
+	}
+	if bar.Shape.Width > float32(winW)+1 {
+		t.Fatalf("session-tabs w=%.1f past window width %d", bar.Shape.Width, winW)
+	}
+	if _, ok := findID(root, "chrome-controls"); ok {
+		t.Fatal("framed tab bar should not draw chrome-controls")
+	}
+	var chipsW float32
+	for i := range tabs {
+		chip, ok := findID(root, "tab-chip-"+tabs[i].ID)
+		if !ok || chip.Shape == nil {
+			t.Fatalf("missing tab-chip-%s", tabs[i].ID)
+		}
+		chipsW += chip.Shape.Width
+	}
+	if strip.Shape.Width >= chipsW {
+		t.Fatalf("session-tabs-strip w=%.1f not compressed below chips sum=%.1f",
+			strip.Shape.Width, chipsW)
 	}
 }

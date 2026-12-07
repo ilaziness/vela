@@ -48,17 +48,31 @@ func TabBar(w *gui.Window, ctrl *app.Controller) gui.View {
 	}
 	items = append(items, tabAddBtn(th, ctrl))
 
+	// Chips live in a Fill+Scroll viewport so they compress instead of
+	// pushing the caption cluster (min/max/close) off the window when
+	// many tabs are open in frameless mode.
+	strip := gui.Row(layout.Flush(gui.ContainerCfg{
+		ID:         "session-tabs-strip",
+		Sizing:     gui.FillFit,
+		VAlign:     gui.VAlignMiddle,
+		Spacing:    gui.NoSpacing,
+		Scrollable: true,
+		ScrollMode: gui.ScrollHorizontalOnly,
+		Clip:       true,
+		Content:    items,
+	}))
+	content := []gui.View{strip}
+
 	cfg := layout.Flush(gui.ContainerCfg{
 		ID:      "session-tabs",
 		Sizing:  gui.FillFit,
 		Color:   th.ColorPanel,
 		VAlign:  gui.VAlignMiddle,
 		Spacing: gui.NoSpacing,
-		Content: items,
+		Content: content,
 	})
 	if st.Frameless {
-		items = chrome.PlaceInRow(w, items)
-		cfg.Content = items
+		cfg.Content = chrome.PlaceInRow(w, content)
 		cfg.OnMouseDown = func(ctx gui.EventCtx) {
 			chrome.DragOrToggle(ctx, &st.BarClicks)
 		}
