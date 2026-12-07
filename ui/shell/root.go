@@ -99,32 +99,42 @@ func mainPane(w *gui.Window, ctrl *app.Controller, st *app.State) gui.View {
 		}))
 	}
 
-	main := gui.Column(flush(gui.ContainerCfg{
-		Sizing: gui.FillFill,
-		Color:  th.ColorBackground,
-		Content: []gui.View{
-			session.TabBar(w, ctrl),
-			body,
-		},
-	}))
+	tabs := session.TabBar(w, ctrl)
+	// Framed: the agent is a sibling of the whole stage so its header
+	// lines up with the tab bar. Frameless: the tab bar is the caption
+	// strip and stays full-width; the splitter only shares the body
+	// (terminal / form / tool rails) with the agent.
+	if st.Frameless {
+		return gui.Column(flush(gui.ContainerCfg{
+			Sizing:  gui.FillFill,
+			Color:   th.ColorBackground,
+			Content: []gui.View{tabs, agentSplit(w, ctrl, st, body)},
+		}))
+	}
+	return agentSplit(w, ctrl, st, gui.Column(flush(gui.ContainerCfg{
+		Sizing:  gui.FillFill,
+		Color:   th.ColorBackground,
+		Content: []gui.View{tabs, body},
+	})))
+}
 
-	// The agent docks on the right edge and squeezes the whole stage
-	// (tab bar + terminal + tool rails). Ratio is the terminal share;
-	// clamped so the agent pane never exceeds 60% of the stage.
+// agentSplit docks the assistant on the right of first. Ratio is the
+// first-pane share, clamped so the agent never exceeds 60% of the split.
+// The splitter is unconditional: focus, blur tracking and scroll offsets
+// are keyed by effective ID, so adding it only while open re-keyed the
+// first pane on every toggle. Closed keeps the tree and collapses the
+// second pane.
+func agentSplit(w *gui.Window, ctrl *app.Controller, st *app.State, first gui.View) gui.View {
 	ratio := st.AgentRatio
 	if ratio <= 0 || ratio >= 1 {
 		ratio = 0.65
 	}
-	// The splitter is unconditional: it puts the stage under the
-	// "agent-split"/"pane:first" scopes, and focus, blur tracking and scroll
-	// offsets are all keyed by effective ID — adding it on open re-keyed the
-	// whole stage. Closed keeps the tree and collapses the second pane.
 	cfg := gui.SplitterCfg{
 		ID:          "agent-split",
 		Orientation: gui.SplitterHorizontal,
 		Sizing:      gui.FillFill,
 		First: gui.SplitterPaneCfg{
-			Content: []gui.View{main},
+			Content: []gui.View{first},
 			MinSize: 240,
 		},
 		Second: gui.SplitterPaneCfg{
