@@ -8,6 +8,7 @@ import (
 
 	"github.com/ilaziness/vela/internal/i18n"
 	"github.com/ilaziness/vela/ui/errtext"
+	"github.com/ilaziness/vela/ui/layout"
 )
 
 // Remote file-operation dialogs: rename, create, chmod, chown. Native
@@ -176,7 +177,6 @@ func (c *Controller) SFTPChownRemote(w *gui.Window, sessID, remotePath string) {
 	w.Dialog(gui.DialogCfg{
 		DialogType: gui.DialogCustom,
 		Title:      i18n.T("sftp.chown_title"),
-		Body:       i18n.Tf("sftp.chown_requires_privilege", pathBaseRemote(remotePath)),
 		CustomView: func(w *gui.Window) gui.View {
 			return c.chownDialogBody(w, sessID)
 		},
@@ -185,6 +185,7 @@ func (c *Controller) SFTPChownRemote(w *gui.Window, sessID, remotePath string) {
 
 // chownDialogBody builds the uid/gid inputs for the chown dialog.
 // Runs during dialog layout generation; reads/writes s.dlg.
+// DialogCustom ignores DialogCfg.Body, so the privilege hint lives here.
 func (c *Controller) chownDialogBody(w *gui.Window, sessID string) gui.View {
 	st := gui.State[State](w)
 	s := st.SFTP[sessID]
@@ -192,10 +193,17 @@ func (c *Controller) chownDialogBody(w *gui.Window, sessID string) gui.View {
 	if s != nil {
 		dlg = s.dlg
 	}
-	return gui.Column(gui.ContainerCfg{
+	th := gui.CurrentTheme()
+	return gui.Column(layout.Flush(gui.ContainerCfg{
 		Sizing:  gui.FillFit,
 		Spacing: gui.SpacingMedium,
 		Content: []gui.View{
+			gui.Text(gui.TextCfg{
+				Text:      i18n.Tf("sftp.chown_requires_privilege", pathBaseRemote(dlg.path)),
+				TextStyle: th.TextStyleBody,
+				Mode:      gui.TextModeWrap,
+				Sizing:    gui.FillFit,
+			}),
 			gui.Input(gui.InputCfg{
 				ID:    "sftp-chown-uid",
 				Label: "UID",
@@ -216,7 +224,7 @@ func (c *Controller) chownDialogBody(w *gui.Window, sessID string) gui.View {
 					}
 				},
 			}),
-			gui.Row(gui.ContainerCfg{
+			gui.Row(layout.Flush(gui.ContainerCfg{
 				Sizing:  gui.FillFit,
 				HAlign:  gui.HAlignEnd,
 				Spacing: gui.SpacingSmall,
@@ -254,9 +262,9 @@ func (c *Controller) chownDialogBody(w *gui.Window, sessID string) gui.View {
 						},
 					}),
 				},
-			}),
+			})),
 		},
-	})
+	}))
 }
 
 func (c *Controller) doChownRemote(w *gui.Window, sessID, remotePath, uidStr, gidStr string) {

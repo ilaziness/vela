@@ -382,8 +382,30 @@ func tarExtractArgs(format string) (string, bool) {
 	return "", false
 }
 
+// ResolveExtractDest turns an optional user path into an absolute remote
+// directory. An empty raw value means "extract beside each archive" and
+// returns ("", nil). A relative path is joined onto base, the remote
+// pane's current directory. A leading ~ is rejected: the extract command
+// quotes its arguments, so the shell would not expand it.
+func ResolveExtractDest(base, raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", nil
+	}
+	if strings.HasPrefix(raw, "~") {
+		return "", usererr.Coded("sftp.invalid_extract_dest", "Invalid extract directory")
+	}
+	if !path.IsAbs(raw) {
+		if base == "" {
+			base = "/"
+		}
+		raw = path.Join(base, raw)
+	}
+	return path.Clean(raw), nil
+}
+
 // buildExtractCmd builds the extract command for one archive.
-// destDir is the archive's parent directory (absolute path).
+// destDir is the absolute directory to extract into (tar -C / unzip -d).
 func buildExtractCmd(remotePath, destDir, format string) (string, error) {
 	if format == ArchZip {
 		inner := "unzip -o " + shellQuote(remotePath) + " -d " + shellQuote(destDir)
@@ -397,9 +419,11 @@ func buildExtractCmd(remotePath, destDir, format string) (string, error) {
 	return shCmd(inner), nil
 }
 
-// ExtractRemote decompresses each remote archive into its parent dir.
-// Archives are processed sequentially; the first failure aborts.
-func (sft *Manager) ExtractRemote(sessionID string, remotePaths []string) error {
+// ExtractRemote decompresses each remote archive. destDir empty extracts
+// each archive into its parent directory; a non-empty absolute destDir is
+// the tar -C / unzip -d target for every archive. Archives are processed
+// sequentially; the first failure aborts.
+func (sft *Manager) ExtractRemote(sessionID string, remotePaths []string, destDir string) error {
 	if sessionID == "" || len(remotePaths) == 0 {
 		return usererr.Coded("sftp.invalid_extract", "Invalid extract parameters")
 	}
@@ -408,11 +432,14 @@ func (sft *Manager) ExtractRemote(sessionID string, remotePaths []string) error 
 		if !ok {
 			return usererr.Coded("sftp.unsupported_archive", "Unsupported archive: %s", path.Base(p))
 		}
-		destDir := path.Dir(p)
-		if destDir == "." || destDir == "" {
-			destDir = "/"
+		dir := destDir
+		if dir == "" {
+			dir = path.Dir(p)
+			if dir == "." || dir == "" {
+				dir = "/"
+			}
 		}
-		cmd, err := buildExtractCmd(p, destDir, format)
+		cmd, err := buildExtractCmd(p, dir, format)
 		if err != nil {
 			return err
 		}

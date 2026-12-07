@@ -149,8 +149,9 @@ func (c *Controller) SFTPCompressRemote(w *gui.Window, sessID string, names []st
 	})
 }
 
-// SFTPDecompressRemote extracts the selected remote archives after a
-// generic overwrite confirmation.
+// SFTPDecompressRemote extracts the selected remote archives. The dialog
+// takes an optional destination directory (tar -C); leaving it empty
+// extracts each archive into its parent directory.
 func (c *Controller) SFTPDecompressRemote(w *gui.Window, sessID string, remotePaths []string) {
 	mgr := c.SFTPManager()
 	st := gui.State[State](w)
@@ -168,18 +169,104 @@ func (c *Controller) SFTPDecompressRemote(w *gui.Window, sessID string, remotePa
 		c.toast(gui.ToastError, "", i18n.T("sftp.no_archive_items"))
 		return
 	}
+	s.dlg = sftpDialog{}
 	w.Dialog(gui.DialogCfg{
-		DialogType:    gui.DialogConfirm,
-		Title:         i18n.T("sftp.decompress"),
-		Body:          i18n.T("sftp.confirm_extract_overwrite"),
-		DefaultButton: gui.DialogButtonNo,
-		OnOkYes: func(ww *gui.Window) {
-			paths := append([]string(nil), archives...)
-			c.runRemoteOp(ww, sessID, i18n.T("sftp.busy_extract"), func() error {
-				return mgr.ExtractRemote(sessID, paths)
-			}, nil)
+		DialogType: gui.DialogCustom,
+		Title:      i18n.T("sftp.decompress"),
+		Width:      440,
+		FocusID:    "sftp-extract-dest",
+		CustomView: func(ww *gui.Window) gui.View {
+			return c.extractDialogBody(ww, sessID, mgr, archives)
 		},
 	})
+}
+
+// extractDialogBody is the extract dialog: overwrite warning, optional
+// destination, and confirm/cancel. An empty destination keeps the
+// archive's parent directory.
+func (c *Controller) extractDialogBody(w *gui.Window, sessID string, mgr *sftp.Manager, archives []string) gui.View {
+	st := gui.State[State](w)
+	s := st.SFTP[sessID]
+	dlg := sftpDialog{}
+	if s != nil {
+		dlg = s.dlg
+	}
+	submit := func(ww *gui.Window) {
+		cs := gui.State[State](ww).SFTP[sessID]
+		if cs == nil {
+			return
+		}
+		dest, err := sftp.ResolveExtractDest(cs.RemoteDir, cs.dlg.input)
+		if err != nil {
+			c.toast(gui.ToastError, "", i18n.T("sftp.invalid_extract_dest"))
+			return
+		}
+		cs.dlg = sftpDialog{}
+		ww.DialogDismiss()
+		c.runRemoteOp(ww, sessID, i18n.T("sftp.busy_extract"), func() error {
+			return mgr.ExtractRemote(sessID, archives, dest)
+		}, nil)
+	}
+	th := gui.CurrentTheme()
+	return gui.Column(layout.Flush(gui.ContainerCfg{
+		Sizing:  gui.FillFit,
+		Spacing: gui.SpacingMedium,
+		Content: []gui.View{
+			gui.Text(gui.TextCfg{
+				ID:        "sftp-extract-hint",
+				Text:      i18n.T("sftp.confirm_extract_overwrite"),
+				TextStyle: th.TextStyleBody,
+				Mode:      gui.TextModeWrap,
+				Sizing:    gui.FillFit,
+			}),
+			gui.Input(gui.InputCfg{
+				ID:          "sftp-extract-dest",
+				Label:       i18n.T("sftp.extract_dest"),
+				Placeholder: i18n.T("sftp.extract_dest_placeholder"),
+				Text:        dlg.input,
+				Sizing:      gui.FillFit,
+				OnTextChanged: func(text string, ctx gui.EventCtx) {
+					if s := gui.State[State](ctx.Window).SFTP[sessID]; s != nil {
+						s.dlg.input = text
+					}
+				},
+				OnTextCommit: func(_ string, reason gui.InputCommitReason, ctx gui.EventCtx) {
+					if reason == gui.InputCommitEnter {
+						submit(ctx.Window)
+					}
+				},
+			}),
+			gui.Row(layout.Flush(gui.ContainerCfg{
+				Sizing:  gui.FillFit,
+				HAlign:  gui.HAlignEnd,
+				Spacing: gui.SpacingSmall,
+				Content: []gui.View{
+					gui.Button(gui.ButtonCfg{
+						ID:      "sftp-extract-ok",
+						Label:   i18n.T("common.ok"),
+						Variant: gui.ButtonPrimary,
+						OnClick: func(ctx gui.EventCtx) {
+							ctx.Consume()
+							submit(ctx.Window)
+						},
+					}),
+					gui.Button(gui.ButtonCfg{
+						ID:      "sftp-extract-cancel",
+						Label:   i18n.T("common.cancel"),
+						Variant: gui.ButtonSecondary,
+						OnClick: func(ctx gui.EventCtx) {
+							ctx.Consume()
+							ww := ctx.Window
+							if s := gui.State[State](ww).SFTP[sessID]; s != nil {
+								s.dlg = sftpDialog{}
+							}
+							ww.DialogDismiss()
+						},
+					}),
+				},
+			})),
+		},
+	}))
 }
 
 // runRemoteOp single-flights a remote exec op behind the busy dialog.

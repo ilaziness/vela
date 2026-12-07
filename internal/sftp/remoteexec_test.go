@@ -78,6 +78,71 @@ func TestBuildCompressCmd(t *testing.T) {
 	}
 }
 
+func TestResolveExtractDest(t *testing.T) {
+	got, err := ResolveExtractDest("/home/u", "  ")
+	if err != nil || got != "" {
+		t.Fatalf("empty dest = %q, %v; want empty", got, err)
+	}
+	got, err = ResolveExtractDest("/home/u", "/tmp/out")
+	if err != nil || got != "/tmp/out" {
+		t.Fatalf("abs = %q, %v", got, err)
+	}
+	got, err = ResolveExtractDest("/home/u", "out")
+	if err != nil || got != "/home/u/out" {
+		t.Fatalf("rel = %q, %v", got, err)
+	}
+	got, err = ResolveExtractDest("/home/u", "../out")
+	if err != nil || got != "/home/out" {
+		t.Fatalf("parent = %q, %v", got, err)
+	}
+	got, err = ResolveExtractDest("/home/u/", "a/b")
+	if err != nil || got != "/home/u/a/b" {
+		t.Fatalf("nested = %q, %v", got, err)
+	}
+	got, err = ResolveExtractDest("", "rel")
+	if err != nil || got != "/rel" {
+		t.Fatalf("empty base = %q, %v", got, err)
+	}
+	got, err = ResolveExtractDest("/home/u", "/tmp/out/")
+	if err != nil || got != "/tmp/out" {
+		t.Fatalf("trailing slash = %q, %v", got, err)
+	}
+	got, err = ResolveExtractDest("/home/u", "my dir")
+	if err != nil || got != "/home/u/my dir" {
+		t.Fatalf("space = %q, %v", got, err)
+	}
+	for _, bad := range []string{"~", "~/tmp", "~other/tmp"} {
+		if _, err := ResolveExtractDest("/home/u", bad); err == nil {
+			t.Errorf("ResolveExtractDest(%q) succeeded, want error", bad)
+		}
+	}
+}
+
+func TestExtractRemoteDest(t *testing.T) {
+	var cmds []string
+	m := &Manager{}
+	m.execFn = func(ctx context.Context, sessionID, command string, timeout time.Duration, maxOut int) (string, error) {
+		cmds = append(cmds, command)
+		return "", nil
+	}
+	archives := []string{"/d/a.tar.gz", "/other/b.zip"}
+	if err := m.ExtractRemote("s1", archives, ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(cmds) != 2 || !strings.Contains(cmds[0], "-C") || !strings.Contains(cmds[0], "/d") ||
+		!strings.Contains(cmds[1], "-d") || !strings.Contains(cmds[1], "/other") {
+		t.Fatalf("parent dest cmds = %#v", cmds)
+	}
+	cmds = nil
+	if err := m.ExtractRemote("s1", archives, "/tmp/out"); err != nil {
+		t.Fatal(err)
+	}
+	if len(cmds) != 2 || !strings.Contains(cmds[0], "-C") || !strings.Contains(cmds[0], "/tmp/out") ||
+		!strings.Contains(cmds[1], "-d") || !strings.Contains(cmds[1], "/tmp/out") {
+		t.Fatalf("shared dest cmds = %#v", cmds)
+	}
+}
+
 func TestBuildExtractCmd(t *testing.T) {
 	cmd, err := buildExtractCmd("/d/a.tar.xz", "/d", ArchTarXz)
 	if err != nil {

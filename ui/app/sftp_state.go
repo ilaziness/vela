@@ -26,13 +26,13 @@ const (
 	SFTPError
 )
 
-// sftpDialog is the chown form's in-flight state: the remote path it
-// acts on plus the uid/gid text being typed. Other dialogs are native
-// prompts/confirms that capture their arguments in closures.
+// sftpDialog is the open custom dialog's in-flight text. Chown uses
+// path plus uid/gid; extract uses input for the optional destination.
+// Native prompts and confirms capture their arguments in closures.
 type sftpDialog struct {
 	path   string // remote path the chown dialog acts on
-	input  string // uid text
-	input2 string // gid text
+	input  string // chown uid, or extract destination
+	input2 string // chown gid
 }
 
 // SFTPState is the per-session SFTP panel state. It lives in the
