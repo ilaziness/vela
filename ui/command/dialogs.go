@@ -11,23 +11,60 @@ import (
 	"github.com/ilaziness/vela/ui/layout"
 )
 
-// openAddDialog shows the custom-command form. Fields bind to st.addDraft
-// so a cancelled dialog keeps nothing and a saved one resets.
+// openAddDialog shows the custom-command form. Draft fields reset on
+// open/cancel/save so a cancelled dialog leaves nothing behind.
 func openAddDialog(w *gui.Window, d *Deps) {
 	st := gui.State[State](w)
-	st.addCat, st.addName, st.addDesc, st.addCmd = "", "", "", ""
+	clearCommandDraft(st)
 	w.Dialog(gui.DialogCfg{
 		DialogType: gui.DialogCustom,
 		Title:      i18n.T("command.add_title"),
 		Width:      480,
 		Height:     420,
+		OnCancelNo: func(win *gui.Window) {
+			clearCommandDraft(gui.State[State](win))
+		},
 		CustomView: func(win *gui.Window) gui.View {
-			return addCommandView(win, d)
+			return commandFormView(win, d, saveAddCommand)
 		},
 	})
 }
 
-func addCommandView(w *gui.Window, d *Deps) gui.View {
+// openEditDialog prefills the shared form for the selected user command.
+func openEditDialog(w *gui.Window, d *Deps) {
+	st := gui.State[State](w)
+	if !st.selCustom {
+		return
+	}
+	var info command.Info
+	found := false
+	for _, c := range st.all[st.selCat] {
+		if c.Name == st.selName {
+			info, found = c, true
+			break
+		}
+	}
+	if !found {
+		return
+	}
+	st.editOrigCat, st.editOrigName = info.Category, info.Name
+	st.addCat, st.addName = info.Category, info.Name
+	st.addDesc, st.addCmd = info.Description, info.Command
+	w.Dialog(gui.DialogCfg{
+		DialogType: gui.DialogCustom,
+		Title:      i18n.T("command.edit_title"),
+		Width:      480,
+		Height:     420,
+		OnCancelNo: func(win *gui.Window) {
+			clearCommandDraft(gui.State[State](win))
+		},
+		CustomView: func(win *gui.Window) gui.View {
+			return commandFormView(win, d, saveEditCommand)
+		},
+	})
+}
+
+func commandFormView(w *gui.Window, d *Deps, onSave func(*gui.Window, *Deps)) gui.View {
 	th := gui.CurrentTheme()
 	st := gui.State[State](w)
 
@@ -87,6 +124,7 @@ func addCommandView(w *gui.Window, d *Deps) gui.View {
 						Label:   i18n.T("common.cancel"),
 						OnClick: func(ctx gui.EventCtx) {
 							ctx.Consume()
+							clearCommandDraft(gui.State[State](ctx.Window))
 							ctx.Window.DialogDismiss()
 						},
 					}),
@@ -96,7 +134,7 @@ func addCommandView(w *gui.Window, d *Deps) gui.View {
 						Label:   i18n.T("common.save"),
 						OnClick: func(ctx gui.EventCtx) {
 							ctx.Consume()
-							saveAddCommand(ctx.Window, d)
+							onSave(ctx.Window, d)
 						},
 					}),
 				},
@@ -126,8 +164,39 @@ func saveAddCommand(w *gui.Window, d *Deps) {
 		toastErr(w, i18n.Tf("command.add_failed", errtext.Text(err)))
 		return
 	}
-	st.addCat, st.addName, st.addDesc, st.addCmd = "", "", "", ""
+	clearCommandDraft(st)
 	st.reload(d)
+	notifyLibraryChanged(d)
 	w.DialogDismiss()
 	toastOK(w, i18n.T("command.add_success"))
+}
+
+// saveEditCommand updates the row identified by editOrig* via UpdateUser.
+func saveEditCommand(w *gui.Window, d *Deps) {
+	st := gui.State[State](w)
+	cat := strings.TrimSpace(st.addCat)
+	name := strings.TrimSpace(st.addName)
+	cmdText := strings.TrimSpace(st.addCmd)
+	if cat == "" || name == "" || cmdText == "" {
+		toastErr(w, i18n.T("command.fields_required"))
+		return
+	}
+	desc := strings.TrimSpace(st.addDesc)
+	err := d.Commands.UpdateUser(st.editOrigCat, st.editOrigName, command.UserCommand{
+		Category:    cat,
+		Name:        name,
+		Command:     cmdText,
+		Description: desc,
+	})
+	if err != nil {
+		toastErr(w, i18n.Tf("command.edit_failed", errtext.Text(err)))
+		return
+	}
+	st.selCat, st.selName, st.selCustom = cat, name, true
+	st.input = cmdText
+	clearCommandDraft(st)
+	st.reload(d)
+	notifyLibraryChanged(d)
+	w.DialogDismiss()
+	toastOK(w, i18n.T("command.edit_success"))
 }

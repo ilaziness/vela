@@ -156,6 +156,39 @@ func (s *Service) SaveUser(cmd UserCommand) error {
 	return err
 }
 
+// UpdateUser updates an existing user command identified by (oldCategory, oldName).
+// Category/name may change; created_at is left to the DB UPDATE. A new
+// (category, name) that already belongs to another user command returns
+// command.already_exists.
+func (s *Service) UpdateUser(oldCategory, oldName string, cmd UserCommand) error {
+	existing, err := s.db.UserCommandRepo.GetCommandByCategoryAndName(oldCategory, oldName)
+	if database.IsNotFound(err) {
+		return usererr.Coded("command.not_found", "Command not found: %s / %s", oldCategory, oldName)
+	}
+	if err != nil {
+		return err
+	}
+
+	newCat, newName := cmd.Category, cmd.Name
+	if newCat != oldCategory || newName != oldName {
+		other, lookupErr := s.db.UserCommandRepo.GetCommandByCategoryAndName(newCat, newName)
+		if lookupErr != nil && !database.IsNotFound(lookupErr) {
+			return lookupErr
+		}
+		if other != nil {
+			return usererr.Coded("command.already_exists", "Command already exists: %s / %s", newCat, newName)
+		}
+	}
+
+	return s.db.UserCommandRepo.UpdateCommand(&database.UserCommandDB{
+		ID:          existing.ID,
+		Category:    newCat,
+		Name:        newName,
+		Command:     cmd.Command,
+		Description: cmd.Description,
+	})
+}
+
 func (s *Service) DeleteUser(category, name string) error {
 	cmd, err := s.db.UserCommandRepo.GetCommandByCategoryAndName(category, name)
 	if database.IsNotFound(err) {

@@ -30,11 +30,16 @@ type State struct {
 
 	input string
 
-	// addDraft backs the add-command dialog form.
+	// addDraft backs the add/edit command dialog form.
 	addCat  string
 	addName string
 	addDesc string
 	addCmd  string
+
+	// editOrigCat/editOrigName identify the row being edited; cleared
+	// outside an open edit dialog. saveAdd and saveEdit stay separate.
+	editOrigCat  string
+	editOrigName string
 }
 
 func (s *State) ensureLoaded() {

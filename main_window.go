@@ -120,11 +120,12 @@ func newWindowDeps(rt *app.Runtime, guiApp *gui.App) *windowDeps {
 			IconPNG: appIconPNG,
 		},
 		Command: &commandui.Deps{
-			App:      guiApp,
-			Commands: rt.Commands,
-			Hub:      rt.Hub,
-			Store:    rt.Store,
-			IconPNG:  appIconPNG,
+			App:              guiApp,
+			Commands:         rt.Commands,
+			Hub:              rt.Hub,
+			Store:            rt.Store,
+			IconPNG:          appIconPNG,
+			OnLibraryChanged: rt.Ctrl.RefreshCommandsLibrary,
 		},
 		Backup: &backup.Deps{
 			Store:  rt.Store,

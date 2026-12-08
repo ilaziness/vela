@@ -22,12 +22,24 @@ const (
 	nodeCmdPrefix = "cmd:"
 )
 
-// libraryPanel is the left column: command tree plus add/delete
+// libraryPanel is the left column: command tree plus add/edit/delete
 // actions for user commands.
 func libraryPanel(d *Deps, st *State) gui.View {
 	th := gui.CurrentTheme()
 
 	nodes := commandTreeNodes(st.all)
+
+	editBtn := gui.Button(gui.ButtonCfg{
+		ID:       "cmd-edit",
+		Variant:  gui.ButtonGhost,
+		Label:    i18n.T("common.edit"),
+		Sizing:   gui.FillFit,
+		Disabled: !st.selCustom,
+		OnClick: func(ctx gui.EventCtx) {
+			ctx.Consume()
+			openEditDialog(ctx.Window, d)
+		},
+	})
 
 	deleteBtn := gui.Button(gui.ButtonCfg{
 		ID:       "cmd-delete",
@@ -60,7 +72,7 @@ func libraryPanel(d *Deps, st *State) gui.View {
 				Nodes:  nodes,
 				OnSelect: func(id string, ctx gui.EventCtx) {
 					ctx.Consume()
-					onTreeSelect(ctx.Window, d, st, id)
+					onTreeSelect(st, id)
 				},
 			}),
 			gui.Row(layout.Flush(gui.ContainerCfg{
@@ -77,6 +89,7 @@ func libraryPanel(d *Deps, st *State) gui.View {
 							openAddDialog(ctx.Window, d)
 						},
 					}),
+					editBtn,
 					deleteBtn,
 				},
 			})),
@@ -127,8 +140,8 @@ func leafIcon(custom bool) string {
 }
 
 // onTreeSelect fills the command input on leaf clicks and tracks the
-// selection for the delete button. Category clicks only expand/collapse.
-func onTreeSelect(w *gui.Window, d *Deps, st *State, id string) {
+// selection for edit/delete. Category clicks only expand/collapse.
+func onTreeSelect(st *State, id string) {
 	if !strings.HasPrefix(id, nodeCmdPrefix) {
 		return
 	}
@@ -164,6 +177,7 @@ func confirmDelete(w *gui.Window, d *Deps, st *State) {
 			}
 			st.selCat, st.selName, st.selCustom = "", "", false
 			st.reload(d)
+			notifyLibraryChanged(d)
 			toastOK(win, i18n.T("command.delete_success"))
 		},
 	})

@@ -15,4 +15,7 @@ type Deps struct {
 	Hub      *termio.Hub
 	Store    *config.Store
 	IconPNG  []byte
+	// OnLibraryChanged refreshes the main-window side-panel snapshot
+	// after add/edit/delete. Optional (nil in tests).
+	OnLibraryChanged func()
 }
