@@ -22,14 +22,6 @@ type ImportResult struct {
 	Created      int      `json:"created"`
 	UpdatedJumps int      `json:"updated_jumps"`
 	Warnings     []string `json:"warnings"`
-	Cancelled    bool     `json:"cancelled"`
-}
-
-// ExportResult summarizes an OpenSSH config export.
-type ExportResult struct {
-	Written   bool     `json:"written"`
-	Warnings  []string `json:"warnings"`
-	Cancelled bool     `json:"cancelled"`
 }
 
 // ImportOpenSSH parses path and creates bookmarks in groupName.

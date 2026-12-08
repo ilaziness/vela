@@ -40,6 +40,31 @@ func sidebar(w *gui.Window, d *Deps) gui.View {
 		},
 	}))
 
+	bookmarkIORow := gui.Row(layout.Flush(gui.ContainerCfg{
+		Sizing:  gui.FillFit,
+		Spacing: gui.SpacingSmall,
+		Content: []gui.View{
+			gui.Button(gui.ButtonCfg{
+				ID: "bm-import-bookmarks", Variant: gui.ButtonSecondary, Sizing: gui.FillFit,
+				Label:    i18n.T("bookmark.import_bookmarks"),
+				Disabled: st.Busy,
+				OnClick: func(ctx gui.EventCtx) {
+					ctx.Consume()
+					promptImportBookmarks(ctx.Window, d)
+				},
+			}),
+			gui.Button(gui.ButtonCfg{
+				ID: "bm-export-bookmarks", Variant: gui.ButtonSecondary, Sizing: gui.FillFit,
+				Label:    i18n.T("bookmark.export_bookmarks"),
+				Disabled: st.Busy,
+				OnClick: func(ctx gui.EventCtx) {
+					ctx.Consume()
+					promptExportBookmarks(ctx.Window, d)
+				},
+			}),
+		},
+	}))
+
 	searchRow := gui.Row(layout.Flush(gui.ContainerCfg{
 		Sizing:  gui.FillFit,
 		Spacing: gui.SpacingSmall,
@@ -78,6 +103,7 @@ func sidebar(w *gui.Window, d *Deps) gui.View {
 
 	content := []gui.View{
 		ioRow,
+		bookmarkIORow,
 		searchRow,
 		bookmarkTree(w, d),
 		sidebarBottomActions(st, d),

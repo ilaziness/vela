@@ -825,3 +825,197 @@ func groupSelectOptions(st *State, includeImported bool) []gui.SelectOption {
 	}
 	return opts
 }
+
+func promptImportBookmarks(w *gui.Window, d *Deps) {
+	st := gui.State[State](w)
+	if st.Busy {
+		return
+	}
+	st.Busy = true
+	w.NativeOpenDialog(gui.NativeOpenDialogCfg{
+		Title:    i18n.T("bookmark.import_bookmarks"),
+		StartDir: d.Store.LastDialogDir(),
+		OnDone: func(res gui.NativeDialogResult, win *gui.Window) {
+			s := gui.State[State](win)
+			if res.Status != gui.DialogOK || len(res.Paths) == 0 {
+				s.Busy = false
+				return
+			}
+			path := res.Paths[0].Path
+			d.Store.RememberDialogPath(path)
+			includeSecrets, err := bookmark.PeekJSONIncludeSecrets(path)
+			if err != nil {
+				s.Busy = false
+				toastErrText(win, i18n.Tf("bookmark.import_bookmarks_failed", errtext.Text(err)))
+				return
+			}
+			body := i18n.T("bookmark.import_bookmarks_confirm")
+			if includeSecrets {
+				body = i18n.T("bookmark.import_bookmarks_confirm_secrets")
+			}
+			win.Dialog(gui.DialogCfg{
+				DialogType: gui.DialogConfirm,
+				Title:      i18n.T("bookmark.import_bookmarks"),
+				Body:       body,
+				OnOkYes: func(w2 *gui.Window) {
+					if includeSecrets {
+						withVault(w2, d, i18n.T("password.encrypt_bookmark"), func() {
+							runImportBookmarks(w2, d, path)
+						}, func(w3 *gui.Window) {
+							gui.State[State](w3).Busy = false
+						})
+						return
+					}
+					runImportBookmarks(w2, d, path)
+				},
+				OnCancelNo: func(w2 *gui.Window) {
+					gui.State[State](w2).Busy = false
+				},
+			})
+		},
+	})
+}
+
+func runImportBookmarks(w *gui.Window, d *Deps, path string) {
+	go func() {
+		result, err := d.Bookmarks.ImportJSON(path)
+		w.QueueCommand(func(win *gui.Window) {
+			s := gui.State[State](win)
+			s.Busy = false
+			if err != nil {
+				toastErrText(win, i18n.Tf("bookmark.import_bookmarks_failed", errtext.Text(err)))
+				return
+			}
+			reload(win, d)
+			if result.Created == 0 && result.Updated == 0 {
+				toastInfo(win, i18n.T("bookmark.import_bookmarks_none"))
+			} else {
+				toastOK(win, i18n.Tf("bookmark.import_bookmarks_success", result.Created, result.Updated))
+			}
+			if len(result.Warnings) > 0 {
+				showWarnings(win, result.Warnings)
+			}
+		})
+	}()
+}
+
+func promptExportBookmarks(w *gui.Window, d *Deps) {
+	st := gui.State[State](w)
+	st.ExportGroup = ""
+	st.ExportIncludeSecrets = false
+	w.Dialog(gui.DialogCfg{
+		DialogType: gui.DialogCustom,
+		Title:      i18n.T("bookmark.export_bookmarks_dialog_title"),
+		Width:      420,
+		CustomView: func(win *gui.Window) gui.View {
+			s := gui.State[State](win)
+			opts := []gui.SelectOption{{Label: i18n.T("bookmark.export_all"), Value: ""}}
+			opts = append(opts, groupSelectOptions(s, false)...)
+			return gui.Column(gui.ContainerCfg{
+				Sizing:  gui.FillFit,
+				Spacing: gui.SpacingMedium,
+				Padding: gui.PaddingMedium,
+				Content: []gui.View{
+					gui.Select(gui.SelectCfg{
+						ID:       "bm-export-bookmarks-scope",
+						Label:    i18n.T("bookmark.export_scope"),
+						Selected: []string{s.ExportGroup},
+						Options:  opts,
+						Sizing:   gui.FillFit,
+						OnSelect: func(vals []string, ctx gui.EventCtx) {
+							ctx.Consume()
+							if len(vals) > 0 {
+								gui.State[State](ctx.Window).ExportGroup = vals[0]
+							}
+						},
+					}),
+					gui.Switch(gui.SwitchCfg{
+						ID:       "bm-export-bookmarks-secrets",
+						Label:    i18n.T("bookmark.export_include_secrets"),
+						Selected: s.ExportIncludeSecrets,
+						OnClick: func(ctx gui.EventCtx) {
+							ctx.Consume()
+							st2 := gui.State[State](ctx.Window)
+							st2.ExportIncludeSecrets = !st2.ExportIncludeSecrets
+						},
+					}),
+					actionsRight(
+						gui.Button(gui.ButtonCfg{
+							ID: "bm-export-bookmarks-cancel", Variant: gui.ButtonSecondary,
+							Label: i18n.T("common.cancel"),
+							OnClick: func(ctx gui.EventCtx) {
+								ctx.Consume()
+								ctx.Window.DialogDismiss()
+							},
+						}),
+						gui.Button(gui.ButtonCfg{
+							ID: "bm-export-bookmarks-ok", Variant: gui.ButtonPrimary,
+							Label: i18n.T("common.export"),
+							OnClick: func(ctx gui.EventCtx) {
+								ctx.Consume()
+								st2 := gui.State[State](ctx.Window)
+								scope := st2.ExportGroup
+								secrets := st2.ExportIncludeSecrets
+								ctx.Window.DialogDismiss()
+								if secrets {
+									gui.State[State](ctx.Window).Busy = true
+									withVault(ctx.Window, d, i18n.T("password.encrypt_decrypt_required"), func() {
+										runExportBookmarks(ctx.Window, d, scope, true)
+									}, func(w2 *gui.Window) {
+										gui.State[State](w2).Busy = false
+									})
+									return
+								}
+								runExportBookmarks(ctx.Window, d, scope, false)
+							},
+						}),
+					),
+				},
+			})
+		},
+	})
+}
+
+func runExportBookmarks(w *gui.Window, d *Deps, groupName string, includeSecrets bool) {
+	st := gui.State[State](w)
+	st.Busy = true
+	go func() {
+		content, warnings, err := d.Bookmarks.ExportJSON(groupName, includeSecrets)
+		w.QueueCommand(func(win *gui.Window) {
+			s := gui.State[State](win)
+			s.Busy = false
+			if err != nil {
+				toastErrText(win, i18n.Tf("bookmark.export_bookmarks_failed", errtext.Text(err)))
+				return
+			}
+			if len(content) == 0 {
+				toastErrText(win, i18n.T("bookmark.export_bookmarks_empty"))
+				if len(warnings) > 0 {
+					showWarnings(win, warnings)
+				}
+				return
+			}
+			win.NativeSaveDialog(gui.NativeSaveDialogCfg{
+				Title:            i18n.T("bookmark.export_bookmarks_dialog_title"),
+				StartDir:         d.Store.LastDialogDir(),
+				DefaultName:      "vela-bookmarks.json",
+				ConfirmOverwrite: true,
+				OnDone: func(res gui.NativeDialogResult, w2 *gui.Window) {
+					if res.Status != gui.DialogOK || len(res.Paths) == 0 {
+						return
+					}
+					path := res.Paths[0].Path
+					d.Store.RememberDialogPath(path)
+					if err := os.WriteFile(path, content, 0o600); err != nil {
+						toastErrText(w2, i18n.Tf("bookmark.export_bookmarks_failed", errtext.Text(err)))
+						return
+					}
+					toastOK(w2, i18n.T("bookmark.export_bookmarks_success"))
+					if len(warnings) > 0 {
+						showWarnings(w2, warnings)
+					}
+				},
+			})
+		})
+	}()
+}

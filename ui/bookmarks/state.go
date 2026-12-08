@@ -51,13 +51,15 @@ type State struct {
 	loaded bool
 
 	// Dialog drafts for import/export/rename/add-group/color.
-	ImportGroup string
-	ImportBusy  bool
-	ImportError string
-	ImportGen   int    // bumped to ignore late import callbacks after cancel
-	ExportGroup string // "" = all
-	DialogName  string
-	ColorDraft  gui.Color
+	ImportGroup          string
+	ImportBusy           bool
+	ImportError          string
+	ImportGen            int    // bumped to ignore late import callbacks after cancel
+	ExportGroup          string // "" = all
+	ExportIncludeSecrets bool
+
+	DialogName string
+	ColorDraft gui.Color
 
 	// ContextKey is the window's context key for SSH prompter registration.
 	ContextKey string
