@@ -289,6 +289,9 @@ const maxDevicePx = 1 << 20
 // forms report 1-based coordinates per spec. ?1016 is an SGR refinement only:
 // neither legacy encoding can carry pixels, so they keep reporting cells.
 func (t *Term) writeMouse(cb, col, row int, pixX, pixY float32, snap mouseSnap, press bool) {
+	if t.inputBlocked() {
+		return
+	}
 	if snap.pixels && snap.encoding() == mouseEncSGR {
 		col, row = t.devicePx(pixX, pixY)
 	}
@@ -439,6 +442,7 @@ func (t *Term) extendUnitSelection(cp contentPos) {
 // a press report for any supported button and arms drag tracking.
 // Otherwise (the default) starts a left-button selection anchor.
 func (t *Term) onClick(ctx gui.EventCtx) {
+	t.reportInteract()
 	if t.cfg.OnClickFocus != nil {
 		t.cfg.OnClickFocus()
 	}
@@ -575,6 +579,12 @@ func (t *Term) onClick(ctx gui.EventCtx) {
 // drag was started outside of a reporting mode.
 func (t *Term) onMouseMove(ctx gui.EventCtx) {
 	t.toCanvasRel(ctx.Event)
+	if realNumber(ctx.Event.MouseX) && realNumber(ctx.Event.MouseY) &&
+		(ctx.Event.MouseX != t.mouse.lastInteractX || ctx.Event.MouseY != t.mouse.lastInteractY) {
+		t.mouse.lastInteractX = ctx.Event.MouseX
+		t.mouse.lastInteractY = ctx.Event.MouseY
+		t.reportInteract()
+	}
 	// Track Cmd state for hyperlink styling. When it changes, the next
 	// frame will reflect the new state via cmdHeld in the draw pass.
 	cmd := ctx.Event.Modifiers.Has(gui.ModSuper)
@@ -1250,6 +1260,7 @@ func (t *Term) onMouseScroll(ctx gui.EventCtx) {
 		t.cancelMomentum()
 		return
 	}
+	t.reportInteract()
 	snap := t.mouseSnap()
 	if snap.shouldReport() {
 		r, c := t.posToCell(ctx.Event.MouseX, ctx.Event.MouseY)

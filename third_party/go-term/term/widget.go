@@ -692,6 +692,9 @@ func kick(ch chan struct{}) {
 // choke point for onChar/onKeyDown output, which is why the OnInput tap hangs
 // here rather than at each call site.
 func (t *Term) writeBytes(out []byte) {
+	if t.inputBlocked() {
+		return
+	}
 	t.writeRaw(out)
 	// Fired after the local write so the pane the user is looking at never
 	// lags behind the panes a broadcasting embedder mirrors to.
@@ -703,6 +706,9 @@ func (t *Term) writeBytes(out []byte) {
 // writeRaw records out and pushes it to the pty. Split out of writeBytes so
 // SendInput can reuse the write without re-firing the tap it came from.
 func (t *Term) writeRaw(out []byte) {
+	if t.inputBlocked() {
+		return
+	}
 	// Input to the child means the user has moved on from the failure they
 	// jumped to. Cleared here so keys, SendInput and wheel-as-arrows all agree.
 	t.failBox.active = false
@@ -713,5 +719,15 @@ func (t *Term) writeRaw(out []byte) {
 	t.rec.Load().Input(out)
 	if _, err := t.pw.Write(out); err != nil {
 		log.Printf("term: pty write: %v", err)
+	}
+}
+
+func (t *Term) inputBlocked() bool {
+	return t.cfg.BlockInput != nil && t.cfg.BlockInput()
+}
+
+func (t *Term) reportInteract() {
+	if t.cfg.OnInteract != nil {
+		t.cfg.OnInteract()
 	}
 }

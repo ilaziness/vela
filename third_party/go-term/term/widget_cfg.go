@@ -133,6 +133,17 @@ type Cfg struct {
 	// fires the hook, so a mirrored write cannot re-enter it.
 	OnInput func(p []byte, kind InputKind)
 
+	// OnInteract, if non-nil, is called on the main thread when the user
+	// clicks, scrolls, or moves the pointer over the terminal. Embedders
+	// use it for idle-activity tracking. Nil is a no-op.
+	OnInteract func()
+
+	// BlockInput, if non-nil and returning true, drops user input before it
+	// reaches the PTY: keyboard bytes (writeBytes/SendInput) and mouse
+	// reports (writeMouse). Parser replies and Term.Write are unaffected.
+	// Nil means never block.
+	BlockInput func() bool
+
 	// Command overrides the shell command. When empty (default), $SHELL
 	// from the environment is used (with /bin/sh as fallback). Set this
 	// to spawn a custom binary in the pty instead of a shell.

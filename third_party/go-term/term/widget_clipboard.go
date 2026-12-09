@@ -91,6 +91,12 @@ func (t *Term) pasteText(clean string) {
 	if clean == "" {
 		return
 	}
+	// pasteText writes the PTY directly (not via writeRaw), so BlockInput
+	// must be checked here too — SendInput(InputPaste) and clipboard paste
+	// would otherwise bypass the lock gate.
+	if t.inputBlocked() {
+		return
+	}
 	t.snapToLive()
 	// Paste bypasses writeRaw, so it clears the jump outline itself.
 	t.failBox.active = false

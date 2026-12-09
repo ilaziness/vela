@@ -48,6 +48,29 @@ func TestGeneralConfigNormalize(t *testing.T) {
 	}
 }
 
+func TestIdleLockTimeoutOK(t *testing.T) {
+	for _, tc := range []struct {
+		n    int
+		want bool
+	}{
+		{0, false},
+		{1, true},
+		{15, true},
+		{60, true},
+		{61, false},
+		{-1, false},
+	} {
+		if got := IdleLockTimeoutOK(tc.n); got != tc.want {
+			t.Fatalf("IdleLockTimeoutOK(%d) = %v, want %v", tc.n, got, tc.want)
+		}
+	}
+	cfg := GeneralConfig{IdleLock: true, IdleLockMinutes: 99}
+	cfg.Normalize()
+	if cfg.IdleLockMinutes != 99 {
+		t.Fatalf("Normalize must leave idle_lock_minutes alone, got %d", cfg.IdleLockMinutes)
+	}
+}
+
 func TestGeneralConfigAutoCheckUpdateDefaults(t *testing.T) {
 	if !Default().General.AutoCheckUpdate {
 		t.Fatal("default auto check update = false")

@@ -119,6 +119,9 @@ type Controller struct {
 	// formTesting disables connect-form actions during Test without
 	// touching State.Busy (which is reserved for document ops).
 	formTesting bool
+
+	// idle owns main-window idle-lock timing and the window-sized overlay.
+	idle *idleLocker
 }
 
 // reconnectReq is how a session tab reached its session: either a
@@ -154,6 +157,7 @@ func NewController(hub *termio.Hub, registry *protocol.Registry, logger *zap.Log
 		shutdownCh:   make(chan struct{}),
 		dialGen:      make(map[string]uint64),
 		vaultWaiting: make(map[string]string),
+		idle:         newIdleLocker(),
 	}
 }
 
@@ -468,6 +472,15 @@ func (c *Controller) attachSession(w *gui.Window, st *State, sess termio.Session
 				w.SetFocus(ids[0])
 			}
 		},
+		OnInput: func([]byte, term.InputKind) {
+			c.NoteActivity()
+		},
+		OnInteract: func() {
+			c.NoteActivity()
+		},
+		BlockInput: func() bool {
+			return c.IdleLocked()
+		},
 		OnExit: func() {
 			id := sess.ID()
 			w.QueueCommand(func(w *gui.Window) {
@@ -756,6 +769,9 @@ func (c *Controller) focusActiveTerm(st *State) {
 // PTY keeps running, it just does not receive input. Collapsed SFTP
 // sits beside the terminal, so events still reach it.
 func (c *Controller) HandleWindowEvent(e *gui.Event, st *State) {
+	if c.IdleLocked() {
+		return
+	}
 	t := st.Active()
 	if t == nil || t.Kind != TabSession || SFTPCoversStage(st, t) {
 		return
@@ -783,6 +799,12 @@ func (c *Controller) shutdown() {
 	c.reconnect = make(map[string]reconnectReq)
 	c.paneLoc = make(map[string]paneRef)
 	c.closing = true
+	if c.idle != nil {
+		c.idle.enabled = false
+		c.idle.locked = false
+		c.idle.password = ""
+		c.idle.stopTimersLocked()
+	}
 	c.mu.Unlock()
 	// Release prompts blocked on a dialog before their resources go away.
 	if c.shutdownCh != nil {

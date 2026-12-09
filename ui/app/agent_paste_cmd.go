@@ -43,7 +43,7 @@ func InstallAgentPasteCommand(w *gui.Window, c *Controller) {
 }
 
 func (c *Controller) agentPasteImageCanExecute(w *gui.Window) bool {
-	if w == nil || !c.AgentServiceReady() {
+	if w == nil || c.IdleLocked() || !c.AgentServiceReady() {
 		return false
 	}
 	st := gui.State[State](w)

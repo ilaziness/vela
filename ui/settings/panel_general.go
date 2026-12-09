@@ -8,8 +8,11 @@ import (
 
 	"github.com/ilaziness/vela/internal/config"
 	"github.com/ilaziness/vela/internal/i18n"
+	"github.com/ilaziness/vela/internal/secret"
+	"github.com/ilaziness/vela/internal/vaultcheck"
 	"github.com/ilaziness/vela/ui/app"
 	"github.com/ilaziness/vela/ui/fonts"
+	"github.com/ilaziness/vela/ui/vaultprompt"
 )
 
 func panelGeneral(d *Deps, st *State) gui.View {
@@ -27,8 +30,12 @@ func panelGeneral(d *Deps, st *State) gui.View {
 	if st.General.FontSize > 0 {
 		fontSize = strconv.Itoa(st.General.FontSize)
 	}
+	idleMinutes := ""
+	if st.General.IdleLockMinutes > 0 {
+		idleMinutes = strconv.Itoa(st.General.IdleLockMinutes)
+	}
 
-	return panelColumn(i18n.T("settings.general.title"), []gui.View{
+	rows := []gui.View{
 		gui.Select(gui.SelectCfg{
 			ID:       "settings-theme",
 			Label:    i18n.T("settings.general.theme"),
@@ -91,6 +98,24 @@ func panelGeneral(d *Deps, st *State) gui.View {
 				})
 			},
 		),
+		switchRow("settings-idle-lock", i18n.T("settings.general.idle_lock"), st.General.IdleLock, func(gui.EventCtx) {
+			st.General.IdleLock = !st.General.IdleLock
+			if st.General.IdleLock && st.General.IdleLockMinutes == 0 {
+				st.General.IdleLockMinutes = config.DefaultIdleLockMinutes
+			}
+		}),
+	}
+	if st.General.IdleLock {
+		rows = append(rows, formRow("settings-idle-lock-minutes",
+			i18n.T("settings.general.idle_lock_minutes"), idleMinutes,
+			i18n.T("settings.general.idle_lock_minutes_placeholder"), false, func(v string) {
+				n, err := strconv.Atoi(strings.TrimSpace(v))
+				if err == nil {
+					st.General.IdleLockMinutes = n
+				}
+			}))
+	}
+	rows = append(rows,
 		switchRow("settings-frameless", i18n.T("settings.general.frameless"), st.General.Frameless, func(gui.EventCtx) {
 			st.General.Frameless = !st.General.Frameless
 		}),
@@ -101,24 +126,78 @@ func panelGeneral(d *Deps, st *State) gui.View {
 			ctx.Consume()
 			saveGeneral(ctx.Window, d)
 		}),
-	})
+	)
+	return panelColumn(i18n.T("settings.general.title"), rows)
 }
 
 func saveGeneral(w *gui.Window, d *Deps) {
 	st := gui.State[State](w)
 	g := st.General
-	g.Normalize()
 	if strings.TrimSpace(g.UserDataDir) == "" {
 		w.Toast(gui.ToastCfg{Body: i18n.T("settings.general.user_data_dir_required"), Severity: gui.ToastError})
 		return
 	}
+	// Validate before Normalize: it would clamp FontSize and hide the toast.
 	if g.FontSize < 8 || g.FontSize > 72 {
 		w.Toast(gui.ToastCfg{Body: i18n.T("settings.general.font_size_range"), Severity: gui.ToastError})
 		return
 	}
+	if g.IdleLock && !config.IdleLockTimeoutOK(g.IdleLockMinutes) {
+		w.Toast(gui.ToastCfg{Body: i18n.T("settings.general.idle_lock_minutes_range"), Severity: gui.ToastError})
+		return
+	}
+	g.Normalize()
 	g.Theme = fonts.CanonicalThemeName(g.Theme)
+	if g.IdleLock {
+		ensureIdleLockPassword(w, d, g)
+		return
+	}
+	commitGeneral(w, d, g)
+}
+
+// ensureIdleLockPassword makes sure a vault verifier exists before enabling
+// idle lock. Existing verifier → save immediately; in-memory vault password →
+// EnsureVerifier; otherwise prompt once.
+func ensureIdleLockPassword(w *gui.Window, d *Deps, draft config.GeneralConfig) {
+	ct, err := secret.LoadVerifierCiphertext(d.Store.UserDataDir())
+	if err != nil {
+		toastErr(w, err)
+		return
+	}
+	if ct != "" {
+		commitGeneral(w, d, draft)
+		return
+	}
+	if pw, err := d.Vault.Get(); err == nil {
+		if err := secret.EnsureVerifier(d.Store.UserDataDir(), pw); err != nil {
+			toastErr(w, err)
+			return
+		}
+		commitGeneral(w, d, draft)
+		return
+	}
+	cfg := vaultprompt.UnlockCfg{
+		Vault:       d.Vault,
+		UserDataDir: d.Store.UserDataDir(),
+		Reason:      i18n.T("settings.general.idle_lock_password_required"),
+		OnUnlocked: func(win *gui.Window) {
+			commitGeneral(win, d, draft)
+		},
+		OnFail: func(win *gui.Window, err error) {
+			toastErr(win, err)
+		},
+	}
+	if vaultcheck.HasEncryptedSecrets(d.Store, d.DB) {
+		cfg.Probe = func(pw string) bool {
+			return vaultcheck.ProbePassword(d.Store, d.DB, pw)
+		}
+	}
+	vaultprompt.Unlock(w, cfg)
+}
+
+func commitGeneral(w *gui.Window, d *Deps, draft config.GeneralConfig) {
+	st := gui.State[State](w)
 	st.Busy = true
-	draft := g
 	wasFrameless := d.Store.Config.General.Frameless
 	go func() {
 		err := persistGeneral(d, draft)
@@ -136,6 +215,9 @@ func saveGeneral(w *gui.Window, d *Deps) {
 				d.OnLanguageChanged(draft.Language)
 			}
 			fonts.Apply(d.Store.Config)
+			if d.Ctrl != nil {
+				d.Ctrl.SyncIdleLock()
+			}
 			refreshTitle(win)
 			toastOK(win, i18n.T("settings.general.save_success"))
 			if draft.Frameless != wasFrameless {

@@ -24,6 +24,8 @@ type Bus interface {
 	// Busy reports an in-flight connect/test so forms can disable
 	// actions and show a loading face. op is "connect", "test", or "".
 	Busy() (busy bool, op string)
+	// NoteActivity resets the main-window idle-lock timer.
+	NoteActivity()
 }
 
 // Connector dials a protocol. Implementations must be safe for background calls.

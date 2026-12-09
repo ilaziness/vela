@@ -36,10 +36,23 @@ type GeneralConfig struct {
 	UserDataDir     string `toml:"user_data_dir"`
 	Theme           string `toml:"theme"`
 	Language        string `toml:"language"`
+	IdleLock        bool   `toml:"idle_lock"`
+	IdleLockMinutes int    `toml:"idle_lock_minutes"`
 	Frameless       bool   `toml:"frameless"`
 	AutoCheckUpdate bool   `toml:"auto_check_update"`
 	Font            string `toml:"font"`
 	FontSize        int    `toml:"font_size"`
+}
+
+const (
+	MinIdleLockMinutes     = 1
+	MaxIdleLockMinutes     = 60
+	DefaultIdleLockMinutes = 15
+)
+
+// IdleLockTimeoutOK reports whether minutes is in the allowed range when idle lock is on.
+func IdleLockTimeoutOK(minutes int) bool {
+	return minutes >= MinIdleLockMinutes && minutes <= MaxIdleLockMinutes
 }
 
 type TerminalConfig struct {

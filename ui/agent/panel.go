@@ -913,6 +913,7 @@ func composer(w *gui.Window, ctrl *app.Controller, st *app.State, chat *model.Ch
 		Disabled:  !svcReady,
 		OnTextChanged: func(text string, ctx gui.EventCtx) {
 			gui.State[app.State](ctx.Window).AgentDraft = text
+			ctrl.NoteActivity()
 		},
 	})
 

@@ -28,6 +28,7 @@ func Form(bus protocol.Bus, draft *protocol.Draft) gui.View {
 			Disabled:   busy,
 			OnTextChanged: func(v string, ctx gui.EventCtx) {
 				onChange(v)
+				bus.NoteActivity()
 				ctx.Consume()
 			},
 		})

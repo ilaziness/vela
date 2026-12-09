@@ -243,9 +243,12 @@ type mouseState struct {
 	// release that never arrives is reported at this position.
 	lastR, lastC   int
 	lastPX, lastPY int
-	hoverR         atomic.Int32 // sentinel -1 = not yet set
-	hoverC         atomic.Int32
-	cmdHeld        atomic.Bool // true when Super (Cmd) is held
+	// lastInteractX/Y track the last pointer position that fired OnInteract,
+	// so idle-activity hooks skip no-op move events that did not move.
+	lastInteractX, lastInteractY float32
+	hoverR                       atomic.Int32 // sentinel -1 = not yet set
+	hoverC                       atomic.Int32
+	cmdHeld                      atomic.Bool // true when Super (Cmd) is held
 
 	// Implicit URL detected under the pointer while Cmd is held (issue 72).
 	// Main-thread only: written by updateHover, read by prepareHoverURL and

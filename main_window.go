@@ -157,9 +157,17 @@ func newMainWindow(rt *app.Runtime, d *windowDeps) *gui.Window {
 			}
 			frameless := rt.Store.Config.General.Frameless
 			gui.State[app.State](w).Frameless = frameless
+			rt.Ctrl.SyncIdleLock()
 			w.OnEvent = func(e *gui.Event, w *gui.Window) {
 				if e.Type == gui.EventResized {
-					saver.schedule(w)
+					if rt.Ctrl.IdleLocked() {
+						rt.Ctrl.RefreshIdleLockDialog(w)
+					} else {
+						saver.schedule(w)
+					}
+				}
+				if app.IdleActivityEvent(e) {
+					rt.Ctrl.NoteActivity()
 				}
 				st := gui.State[app.State](w)
 				if !buildinfo.IsRelease() && (e.Type == gui.EventChar || e.Type == gui.EventKeyDown) {
@@ -192,6 +200,9 @@ func newMainWindow(rt *app.Runtime, d *windowDeps) *gui.Window {
 			startUpdateCheck(w, rt, d.Update)
 		},
 		OnCloseRequest: func(w *gui.Window) {
+			if rt.Ctrl.IdleLocked() {
+				return
+			}
 			saver.flush(w)
 			rt.Ctrl.Shutdown()
 			w.Close()
