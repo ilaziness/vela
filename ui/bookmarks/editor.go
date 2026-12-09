@@ -273,6 +273,15 @@ func openIconPicker(w *gui.Window) {
 						SizeBorder: gui.NoBorder,
 						Content:    []gui.View{grid},
 					})),
+					actionsRight(gui.Button(gui.ButtonCfg{
+						ID:      "bm-iconpick-cancel",
+						Variant: gui.ButtonSecondary,
+						Label:   i18n.T("common.cancel"),
+						OnClick: func(ctx gui.EventCtx) {
+							ctx.Consume()
+							ctx.Window.DialogDismiss()
+						},
+					})),
 				},
 			}))
 		},
