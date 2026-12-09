@@ -193,6 +193,17 @@ func iconPickerRow(st *State) gui.View {
 	}))
 }
 
+const (
+	iconPickCols     = 6
+	iconPickCellSize = 44
+)
+
+// iconPickGridWidth is the wrap line width for iconPickCols cells.
+func iconPickGridWidth() float32 {
+	return float32(iconPickCols)*iconPickCellSize +
+		float32(iconPickCols-1)*gui.CurrentTheme().SpacingTight
+}
+
 // iconPickerCell renders one selectable icon cell in the picker dialog.
 func iconPickerCell(token, a11y string, view gui.View, selected bool) gui.View {
 	th := gui.CurrentTheme()
@@ -209,8 +220,8 @@ func iconPickerCell(token, a11y string, view gui.View, selected bool) gui.View {
 		Variant:   gui.ButtonGhost,
 		Color:     bg,
 		Sizing:    gui.FixedFixed,
-		Width:     44,
-		Height:    44,
+		Width:     iconPickCellSize,
+		Height:    iconPickCellSize,
 		A11YLabel: a11y,
 		Padding:   gui.PaddingNone,
 		Content:   []gui.View{view},
@@ -228,7 +239,7 @@ func openIconPicker(w *gui.Window) {
 	w.Dialog(gui.DialogCfg{
 		DialogType: gui.DialogCustom,
 		Title:      i18n.T("bookmark.field.icon"),
-		Width:      360,
+		MaxWidth:   gui.SomeF(480),
 		CustomView: func(win *gui.Window) gui.View {
 			th := gui.CurrentTheme()
 			s := gui.State[State](win)
@@ -254,23 +265,22 @@ func openIconPicker(w *gui.Window) {
 				cells = append(cells, iconPickerCell(e.Token, e.Name,
 					iconViewFor(e.Token, 28), current == e.Token))
 			}
+			gridW := iconPickGridWidth()
 			grid := gui.Wrap(layout.Flush(gui.ContainerCfg{
-				Sizing:  gui.FillFit,
-				Spacing: gui.SpacingTight,
-				Content: cells,
+				Sizing:   gui.FitFit,
+				MaxWidth: gridW,
+				Spacing:  gui.SpacingTight,
+				Content:  cells,
 			}))
 			return gui.Column(layout.Flush(gui.ContainerCfg{
-				Sizing:  gui.FillFit,
+				Sizing:  gui.FitFit,
 				Spacing: gui.SpacingMedium,
-				Padding: gui.PaddingMedium,
 				Content: []gui.View{
 					gui.Column(layout.Flush(gui.ContainerCfg{
 						ID:         "bm-iconpick-scroll",
-						Sizing:     gui.FillFit,
+						Sizing:     gui.FitFit,
 						Scrollable: true,
 						MaxHeight:  300,
-						Padding:    gui.PaddingNone,
-						SizeBorder: gui.NoBorder,
 						Content:    []gui.View{grid},
 					})),
 					actionsRight(gui.Button(gui.ButtonCfg{
@@ -417,13 +427,12 @@ func openColorPicker(w *gui.Window) {
 	w.Dialog(gui.DialogCfg{
 		DialogType: gui.DialogCustom,
 		Title:      i18n.T("bookmark.field.color"),
-		Width:      360,
+		MaxWidth:   gui.SomeF(480),
 		CustomView: func(win *gui.Window) gui.View {
 			s := gui.State[State](win)
-			return gui.Column(gui.ContainerCfg{
-				Sizing:  gui.FillFit,
+			return gui.Column(layout.Flush(gui.ContainerCfg{
+				Sizing:  gui.FitFit,
 				Spacing: gui.SpacingMedium,
-				Padding: gui.PaddingMedium,
 				Content: []gui.View{
 					gui.ColorPicker(gui.ColorPickerCfg{
 						ID:    "bm-color-picker",
@@ -455,7 +464,7 @@ func openColorPicker(w *gui.Window) {
 						}),
 					),
 				},
-			})
+			}))
 		},
 	})
 }

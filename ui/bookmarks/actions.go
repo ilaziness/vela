@@ -11,6 +11,7 @@ import (
 	"github.com/ilaziness/vela/internal/i18n"
 	"github.com/ilaziness/vela/internal/usererr"
 	"github.com/ilaziness/vela/ui/errtext"
+	"github.com/ilaziness/vela/ui/layout"
 )
 
 // sshDialogStartDir 返回 SSH 配置导入/导出对话框的起始目录：
@@ -282,10 +283,9 @@ func promptAddGroup(w *gui.Window, d *Deps) {
 		Width:      360,
 		CustomView: func(win *gui.Window) gui.View {
 			s := gui.State[State](win)
-			return gui.Column(gui.ContainerCfg{
+			return gui.Column(layout.Flush(gui.ContainerCfg{
 				Sizing:  gui.FillFit,
 				Spacing: gui.SpacingMedium,
-				Padding: gui.PaddingMedium,
 				Content: []gui.View{
 					gui.Input(gui.InputCfg{
 						ID:          "bm-add-group-name",
@@ -324,7 +324,7 @@ func promptAddGroup(w *gui.Window, d *Deps) {
 						}),
 					),
 				},
-			})
+			}))
 		},
 	})
 }
@@ -354,10 +354,9 @@ func promptRenameGroup(w *gui.Window, d *Deps) {
 		Width:      360,
 		CustomView: func(win *gui.Window) gui.View {
 			s := gui.State[State](win)
-			return gui.Column(gui.ContainerCfg{
+			return gui.Column(layout.Flush(gui.ContainerCfg{
 				Sizing:  gui.FillFit,
 				Spacing: gui.SpacingMedium,
-				Padding: gui.PaddingMedium,
 				Content: []gui.View{
 					gui.Input(gui.InputCfg{
 						ID:     "bm-rename-group-name",
@@ -395,7 +394,7 @@ func promptRenameGroup(w *gui.Window, d *Deps) {
 						}),
 					),
 				},
-			})
+			}))
 		},
 	})
 }
@@ -588,12 +587,11 @@ func promptImport(w *gui.Window, d *Deps) {
 					},
 				),
 			))
-			return gui.Column(gui.ContainerCfg{
+			return gui.Column(layout.Flush(gui.ContainerCfg{
 				Sizing:  gui.FillFit,
 				Spacing: gui.SpacingMedium,
-				Padding: gui.PaddingMedium,
 				Content: content,
-			})
+			}))
 		},
 	})
 }
@@ -664,10 +662,9 @@ func promptExport(w *gui.Window, d *Deps) {
 			s := gui.State[State](win)
 			opts := []gui.SelectOption{{Label: i18n.T("bookmark.export_all"), Value: ""}}
 			opts = append(opts, groupSelectOptions(s, false)...)
-			return gui.Column(gui.ContainerCfg{
+			return gui.Column(layout.Flush(gui.ContainerCfg{
 				Sizing:  gui.FillFit,
 				Spacing: gui.SpacingMedium,
-				Padding: gui.PaddingMedium,
 				Content: []gui.View{
 					gui.Select(gui.SelectCfg{
 						ID:       "bm-export-scope",
@@ -703,7 +700,7 @@ func promptExport(w *gui.Window, d *Deps) {
 						}),
 					),
 				},
-			})
+			}))
 		},
 	})
 }
@@ -767,12 +764,11 @@ func showWarnings(w *gui.Window, warnings []string) {
 		Width:      520,
 		CustomView: func(*gui.Window) gui.View {
 			th := gui.CurrentTheme()
-			return gui.Column(gui.ContainerCfg{
+			return gui.Column(layout.Flush(gui.ContainerCfg{
 				Sizing:  gui.FillFit,
 				Spacing: gui.SpacingMedium,
-				Padding: gui.PaddingMedium,
 				Content: []gui.View{
-					gui.Column(gui.ContainerCfg{
+					gui.Column(layout.Flush(gui.ContainerCfg{
 						ID:         "bm-warnings-scroll",
 						Sizing:     gui.FillFit,
 						Scrollable: true,
@@ -785,7 +781,7 @@ func showWarnings(w *gui.Window, warnings []string) {
 								Sizing:    gui.FillFit,
 							}),
 						},
-					}),
+					})),
 					actionsRight(
 						gui.Button(gui.ButtonCfg{
 							ID: "bm-warnings-ok", Variant: gui.ButtonPrimary,
@@ -797,7 +793,7 @@ func showWarnings(w *gui.Window, warnings []string) {
 						}),
 					),
 				},
-			})
+			}))
 		},
 	})
 }
@@ -911,10 +907,9 @@ func promptExportBookmarks(w *gui.Window, d *Deps) {
 			s := gui.State[State](win)
 			opts := []gui.SelectOption{{Label: i18n.T("bookmark.export_all"), Value: ""}}
 			opts = append(opts, groupSelectOptions(s, false)...)
-			return gui.Column(gui.ContainerCfg{
+			return gui.Column(layout.Flush(gui.ContainerCfg{
 				Sizing:  gui.FillFit,
 				Spacing: gui.SpacingMedium,
-				Padding: gui.PaddingMedium,
 				Content: []gui.View{
 					gui.Select(gui.SelectCfg{
 						ID:       "bm-export-bookmarks-scope",
@@ -971,7 +966,7 @@ func promptExportBookmarks(w *gui.Window, d *Deps) {
 						}),
 					),
 				},
-			})
+			}))
 		},
 	})
 }
