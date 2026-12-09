@@ -1,8 +1,6 @@
 package bookmarks
 
 import (
-	"strings"
-
 	"github.com/go-gui-org/go-gui/gui"
 
 	"github.com/ilaziness/vela/internal/i18n"
@@ -218,29 +216,26 @@ func selectionActionButtons(st *State, d *Deps) []gui.View {
 
 func bookmarkTree(w *gui.Window, d *Deps) gui.View {
 	st := gui.State[State](w)
-	groups := filterGroups(st.Groups, st.Search)
-	nodes := groupTreeNodes(groups)
-	if len(nodes) == 0 {
-		th := gui.CurrentTheme()
-		msg := i18n.T("bookmark.no_match")
-		if strings.TrimSpace(st.Search) == "" {
-			msg = i18n.T("bookmark.select_to_edit_hint")
-		}
-		return gui.Column(layout.Flush(gui.ContainerCfg{
-			Sizing: gui.FillFill,
-			Content: []gui.View{
-				gui.Label(msg, th.TextStyleSecondary),
-			},
-		}))
-	}
-	return gui.Tree(gui.TreeCfg{
-		ID:     "bm-tree",
-		Sizing: gui.FillFill,
-		Indent: 12, // theme default 25 leaves a wide empty strip when expanded
-		Nodes:  nodes,
+	return Tree(TreeCfg{
+		ID:         "bm-tree",
+		EmptyHint:  i18n.T("bookmark.select_to_edit_hint"),
+		Groups:     st.Groups,
+		Query:      st.Search,
+		Expanded:   st.TreeExpanded,
+		SelectedID: selectedNodeID(st),
 		OnSelect: func(id string, ctx gui.EventCtx) {
-			ctx.Consume()
 			selectTreeNode(ctx.Window, d, id)
 		},
 	})
+}
+
+func selectedNodeID(st *State) string {
+	switch st.SelKind {
+	case selGroup:
+		return nodeGroup(st.SelID)
+	case selBookmark:
+		return nodeBook(st.SelID)
+	default:
+		return ""
+	}
 }

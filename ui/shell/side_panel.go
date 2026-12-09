@@ -59,8 +59,21 @@ func SidePanel(w *gui.Window, ctrl *app.Controller) gui.View {
 					}),
 				},
 			})),
-			bookmarks.ConnectTree(st.BookmarkGroups, st.SearchQuery, func(id string) {
-				ctrl.ConnectBookmark(w, id)
+			bookmarks.ConnectTree(bookmarks.ConnectTreeCfg{
+				Groups:     st.BookmarkGroups,
+				Query:      st.SearchQuery,
+				Expanded:   st.ConnectTreeExpanded,
+				SelectedID: st.ConnectTreeSelected,
+				OpenIDs:    ctrl.OpenBookmarkIDs(st),
+				IsDoubleClick: func(nodeID string) bool {
+					return st.ConnectTreeClicks.DoubleClick(nodeID)
+				},
+				OnSelect: func(nodeID string) {
+					st.ConnectTreeSelected = nodeID
+				},
+				OnActivate: func(bookmarkID string) {
+					ctrl.ConnectBookmark(w, bookmarkID)
+				},
 			}),
 		},
 	}))

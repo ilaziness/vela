@@ -8,23 +8,12 @@ import (
 
 	"github.com/ilaziness/vela/internal/bookmark"
 	"github.com/ilaziness/vela/internal/i18n"
-	"github.com/ilaziness/vela/ui/bookmarks/oslogo"
 )
 
 // Legacy named colors → hex for display / ColorPicker.
 var legacyColorHex = map[string]string{
 	"red": "#e53935", "orange": "#fb8c00", "yellow": "#fdd835", "green": "#43a047",
 	"cyan": "#00acc1", "blue": "#1e88e5", "purple": "#8e24aa", "pink": "#d81b60",
-}
-
-// iconGlyph maps a bookmark icon token to the Feather glyph shown in trees.
-// Catalog OS logos become a generic desktop glyph; any other value (empty,
-// legacy, unknown) uses the default bookmark glyph.
-func iconGlyph(token string) string {
-	if _, ok := oslogo.Lookup(token); ok {
-		return gui.IconDesktop
-	}
-	return gui.IconBookmark
 }
 
 func parseBookmarkColor(raw string) (gui.Color, bool) {
@@ -64,9 +53,7 @@ func treeBookmarkText(b bookmark.Bookmark) string {
 }
 
 // bookmarkTreeTextStyle colors a bookmark row when Color is set.
-// A zero style leaves the tree on its theme default. The style is copied
-// from TextStyleDef because that is the face and size the tree widget
-// uses; only the color changes.
+// A zero style leaves the row on TextStyleDef. Only the color changes.
 func bookmarkTreeTextStyle(b bookmark.Bookmark) gui.TextStyle {
 	c, ok := parseBookmarkColor(b.Color)
 	if !ok {
@@ -239,30 +226,4 @@ func parseNode(id string) (kind, key string) {
 	default:
 		return "", id
 	}
-}
-
-// groupTreeNodes builds Tree nodes for grouped bookmarks (shared by manager + quick-connect).
-func groupTreeNodes(groups []*bookmark.Group) []gui.TreeNodeCfg {
-	nodes := make([]gui.TreeNodeCfg, 0, len(groups))
-	for _, g := range groups {
-		if g == nil {
-			continue
-		}
-		kids := make([]gui.TreeNodeCfg, 0, len(g.Bookmarks))
-		for _, b := range g.Bookmarks {
-			kids = append(kids, gui.TreeNodeCfg{
-				ID:        nodeBook(b.ID),
-				Text:      treeBookmarkText(b),
-				Icon:      iconGlyph(b.Icon),
-				TextStyle: bookmarkTreeTextStyle(b),
-			})
-		}
-		nodes = append(nodes, gui.TreeNodeCfg{
-			ID:    nodeGroup(g.Name),
-			Text:  displayGroupName(g.Name),
-			Icon:  gui.IconFolder,
-			Nodes: kids,
-		})
-	}
-	return nodes
 }

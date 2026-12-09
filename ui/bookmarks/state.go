@@ -26,6 +26,10 @@ type State struct {
 
 	Search string
 
+	// TreeExpanded tracks which group nodes (g:name) are open in the
+	// manager sidebar tree.
+	TreeExpanded map[string]bool
+
 	SelKind string // group | bookmark | ""
 	SelID   string // group name or bookmark id
 
@@ -72,6 +76,9 @@ func (s *State) ensureLoaded() {
 	s.ActiveTab = tabBasic
 	s.ImportGroup = bookmark.ImportedGroupName
 	s.ExportGroup = ""
+	if s.TreeExpanded == nil {
+		s.TreeExpanded = map[string]bool{}
+	}
 	s.loaded = true
 }
 

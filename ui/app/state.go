@@ -139,6 +139,12 @@ type State struct {
 	Busy           bool
 	SearchQuery    string
 	BookmarkGroups []*bookmark.Group
+	// ConnectTreeExpanded tracks open groups (g:name) in the quick-connect tree.
+	ConnectTreeExpanded map[string]bool
+	// ConnectTreeSelected is the highlighted qc-tree node id (g:… / b:…).
+	ConnectTreeSelected string
+	// ConnectTreeClicks arms double-click-to-connect on bookmark rows.
+	ConnectTreeClicks NodeClickArm
 	// AgentOpen shows the AI assistant side panel docked on the right edge.
 	AgentOpen bool
 	// AgentRatio is the terminal share of the stage/agent splitter (0..1);
@@ -216,6 +222,9 @@ func (s *State) EnsureDefaults(newDraft func() protocol.Draft) {
 	}
 	if s.AgentExpanded == nil {
 		s.AgentExpanded = make(map[string]bool)
+	}
+	if s.ConnectTreeExpanded == nil {
+		s.ConnectTreeExpanded = make(map[string]bool)
 	}
 	if s.PaneRects == nil {
 		s.PaneRects = make(map[string]PaneRect)
