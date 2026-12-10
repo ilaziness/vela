@@ -93,7 +93,7 @@ func TestCommandsPanelGeometry(t *testing.T) {
 	if rail.Shape.Width != toolRailWidth {
 		t.Fatalf("rail width = %v, want %v", rail.Shape.Width, toolRailWidth)
 	}
-	for _, id := range []string{"tool-commands", "tool-sftp", "tool-perf", "tool-tunnel", "tool-transfer"} {
+	for _, id := range []string{"tool-commands", "tool-sftp", "tool-perf", "tool-tunnel", "tool-transfer", "tool-docker"} {
 		if _, ok := findLayoutID(root, id); !ok {
 			t.Fatalf("missing %s on SSH rail", id)
 		}
@@ -113,7 +113,7 @@ func TestTabRailSerialShowsCommandsOnly(t *testing.T) {
 	if _, ok := findLayoutID(root, "tool-commands"); !ok {
 		t.Fatal("serial rail missing tool-commands")
 	}
-	for _, id := range []string{"tool-sftp", "tool-perf", "tool-tunnel", "tool-transfer"} {
+	for _, id := range []string{"tool-sftp", "tool-perf", "tool-tunnel", "tool-transfer", "tool-docker"} {
 		if _, ok := findLayoutID(root, id); ok {
 			t.Fatalf("serial rail unexpectedly has %s", id)
 		}

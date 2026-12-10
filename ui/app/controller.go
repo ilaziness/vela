@@ -83,6 +83,9 @@ type Controller struct {
 	// sessID. Owned by perf.go; started/stopped from the tool rail.
 	perf map[string]*perfMon
 
+	// docker holds per-session container-panel state, keyed by sessID.
+	docker map[string]*DockerSnap
+
 	// transfers holds per-session transfer progress, keyed by sessID.
 	transfers map[string][]transfer.ProgressData
 
@@ -487,6 +490,11 @@ func (c *Controller) attachSession(w *gui.Window, st *State, sess termio.Session
 				if w.CloseRequested() {
 					return
 				}
+				// PTY-exec panes (docker logs/exec) keep the Term so the
+				// user can read scrollback; normal shells reconnect.
+				if c.markExecEnded(w, id) {
+					return
+				}
 				c.markDisconnected(w, id)
 			})
 		},
@@ -514,6 +522,7 @@ func (c *Controller) attachSession(w *gui.Window, st *State, sess termio.Session
 	if label == "" {
 		label = sess.Label()
 	}
+	execCmd := tab.Panes[idx].ExecCmd
 	tab.Panes[idx] = Pane{
 		SessID:     sess.ID(),
 		Status:     TabStatusConnected,
@@ -521,6 +530,7 @@ func (c *Controller) attachSession(w *gui.Window, st *State, sess termio.Session
 		Protocol:   sess.Protocol(),
 		BookmarkID: req.bookmarkID,
 		OwnerKey:   c.sftpOwnerKey(req),
+		ExecCmd:    execCmd,
 	}
 	tab.Kind = TabSession
 	tab.Draft = protocol.Draft{}
@@ -529,7 +539,10 @@ func (c *Controller) attachSession(w *gui.Window, st *State, sess termio.Session
 	tab.SyncActive()
 
 	c.mu.Lock()
-	c.reconnect[paneKey(tabID, idx)] = req
+	// PTY-exec panes are not re-dialable; skip reconnect bookkeeping.
+	if execCmd == "" {
+		c.reconnect[paneKey(tabID, idx)] = req
+	}
 	c.paneLoc[sess.ID()] = paneRef{tabID: tabID, pane: idx}
 	c.mu.Unlock()
 
@@ -586,6 +599,7 @@ func (c *Controller) markDisconnected(w *gui.Window, sessID string) {
 		tab.TransferOpen = false
 		tab.TunnelOpen = false
 		tab.CommandsOpen = false
+		tab.DockerOpen = false
 	}
 	delete(st.SFTP, sessID)
 	// The SSH session is already dead: discard unsaved edits and
@@ -593,6 +607,7 @@ func (c *Controller) markDisconnected(w *gui.Window, sessID string) {
 	c.closeSFTPSession(sessID)
 	c.tearDownSession(sessID)
 	c.DropPerf(sessID)
+	c.DropDocker(sessID)
 	// The reconnect gets a fresh sessID, so this snapshot could never
 	// be read again; retryable rows survive in the transfer queue.
 	c.DropTransfers(sessID)
@@ -708,6 +723,7 @@ func (c *Controller) closeTabNow(w *gui.Window, tabID string) {
 		c.closeSFTPSession(sessID)
 		c.tearDownSession(sessID)
 		c.DropPerf(sessID)
+		c.DropDocker(sessID)
 		c.DropTransfers(sessID)
 	}
 	c.ensureConnectTab(st)
@@ -817,6 +833,7 @@ func (c *Controller) shutdown() {
 		c.tearDownSession(id)
 	}
 	c.DropAllPerf()
+	c.DropAllDocker()
 	if mgr := c.TunnelManager(); mgr != nil {
 		mgr.StopAll()
 	}

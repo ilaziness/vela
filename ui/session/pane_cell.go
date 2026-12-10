@@ -34,10 +34,33 @@ func paneCell(w *gui.Window, ctrl *app.Controller, tab *app.Tab, idx int) gui.Vi
 			body = gui.Label(i18n.T("shell.session.term_not_ready"), th.TextStyleBody)
 			break
 		}
-		body = gui.Column(layout.Flush(gui.ContainerCfg{
-			Sizing:  gui.FillFill,
-			Content: []gui.View{tm.View(w)},
-		}))
+		termView := tm.View(w)
+		if p.ExecEnded {
+			body = gui.Column(layout.Flush(gui.ContainerCfg{
+				Sizing: gui.FillFill,
+				Content: []gui.View{
+					gui.Row(layout.Flush(gui.ContainerCfg{
+						ID:      fmt.Sprintf("pane-exec-ended-%s-%d", tabID, idx),
+						Sizing:  gui.FillFit,
+						Padding: gui.NewPadding(6, 8, 6, 8),
+						Color:   th.ColorPanel,
+						Content: []gui.View{
+							gui.Text(gui.TextCfg{
+								Text:      i18n.T("docker.exec_ended"),
+								TextStyle: th.TextStyleSecondary,
+								Sizing:    gui.FillFit,
+							}),
+						},
+					})),
+					termView,
+				},
+			}))
+		} else {
+			body = gui.Column(layout.Flush(gui.ContainerCfg{
+				Sizing:  gui.FillFill,
+				Content: []gui.View{termView},
+			}))
+		}
 	case p.Status == app.TabStatusDisconnected:
 		body = paneReconnectView(w, ctrl, tab, idx)
 	case p.Status == app.TabStatusConnecting:

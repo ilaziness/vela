@@ -1,4 +1,4 @@
-package layout
+package icons
 
 import "github.com/go-gui-org/go-gui/gui"
 
@@ -12,8 +12,8 @@ type RobotIconCfg struct {
 
 // RobotIcon draws a minimal line-art robot. The bundled feathericon
 // face has no robot glyph, so the AI assistant mark is drawn from
-// primitives; go-gui itself stays unmodified. No ID is set, so the
-// canvas is not cached and a theme change repaints the current color.
+// primitives. No ID is set, so the canvas is not cached and a theme
+// change repaints the current color.
 func RobotIcon(cfg RobotIconCfg) gui.View {
 	size := cfg.Size
 	if size <= 0 {

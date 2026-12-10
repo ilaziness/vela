@@ -13,7 +13,6 @@ import (
 
 	"github.com/ilaziness/vela/internal/database"
 	"github.com/ilaziness/vela/internal/i18n"
-	"github.com/ilaziness/vela/internal/termio"
 	"github.com/ilaziness/vela/internal/tunnel"
 	"github.com/ilaziness/vela/internal/usererr"
 	"github.com/ilaziness/vela/internal/utils"
@@ -85,7 +84,7 @@ func (c *Controller) TunnelManager() *tunnel.Manager {
 
 // TunnelControls reports whether the tab may show the tunnel panel.
 func TunnelControls(tab *Tab) bool {
-	return tab != nil && tab.Kind == TabSession && tab.SessID != "" && tab.Protocol == termio.ProtocolSSH
+	return SSHHostControls(tab)
 }
 
 // TunnelTypeLabel is the localized tunnel type name.

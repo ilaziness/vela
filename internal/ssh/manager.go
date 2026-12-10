@@ -108,6 +108,7 @@ type Session struct {
 	endpoint       Endpoint
 	forwardAgent   bool
 	startupCmd     string
+	execCmd        string // non-empty → PTY session.Start(cmd) instead of Shell()
 	env            map[string]string
 	term           string
 	charset        string // canonical; empty/utf-8 → no codec
@@ -121,6 +122,15 @@ type Session struct {
 	cwdParser      cwdParser
 	cwdMu          sync.Mutex
 	cwd            string
+}
+
+// ExecCommand returns the remote command for a PTY-exec session, or
+// empty for a normal login shell.
+func (s *Session) ExecCommand() string {
+	if s == nil {
+		return ""
+	}
+	return s.execCmd
 }
 
 type hopClient struct {
@@ -582,30 +592,37 @@ func (sc *Session) Start(cols, rows int) error {
 	if err = sc.startOutput(); err != nil {
 		return sc.failStart(err)
 	}
-	// Login shell (not exec): sshd prints MOTD / Last login. SFTP cwd is OSC-only
-	// from PTY stdout (feedCwd). Do not session.Start-wrap or type into stdin to
-	// force reports — that drops the banner or echoes into HISTFILE.
-	if err = sc.session.Shell(); err != nil {
-		return sc.failStart(err)
-	}
-	userBoot := buildStdinBootstrap(sc.env, sc.startupCmd)
-	if userBoot != "" {
-		stdin := sc.Stdin
-		id := sc.ID
-		logger := sc.manager.logger
-		system.SafeGo(func() {
-			sc.waitShellReady(shellReadyTimeout)
-			sc.closeMu.Lock()
-			closed := sc.isClosed
-			sc.closeMu.Unlock()
-			if closed || stdin == nil {
-				return
-			}
-			if writeErr := writeStdinLine(stdin, userBoot); writeErr != nil {
-				logger.Warn("session stdin bootstrap failed",
-					zap.String("id", id), zap.Error(writeErr))
-			}
-		})
+	if sc.execCmd != "" {
+		// PTY exec (docker exec / logs -f): no login shell, no stdin bootstrap.
+		if err = sc.session.Start(sc.execCmd); err != nil {
+			return sc.failStart(err)
+		}
+	} else {
+		// Login shell (not exec): sshd prints MOTD / Last login. SFTP cwd is OSC-only
+		// from PTY stdout (feedCwd). Do not session.Start-wrap or type into stdin to
+		// force reports — that drops the banner or echoes into HISTFILE.
+		if err = sc.session.Shell(); err != nil {
+			return sc.failStart(err)
+		}
+		userBoot := buildStdinBootstrap(sc.env, sc.startupCmd)
+		if userBoot != "" {
+			stdin := sc.Stdin
+			id := sc.ID
+			logger := sc.manager.logger
+			system.SafeGo(func() {
+				sc.waitShellReady(shellReadyTimeout)
+				sc.closeMu.Lock()
+				closed := sc.isClosed
+				sc.closeMu.Unlock()
+				if closed || stdin == nil {
+					return
+				}
+				if writeErr := writeStdinLine(stdin, userBoot); writeErr != nil {
+					logger.Warn("session stdin bootstrap failed",
+						zap.String("id", id), zap.Error(writeErr))
+				}
+			})
+		}
 	}
 	pty := sc.session
 	go func() {
@@ -780,10 +797,16 @@ func (sc *Session) closePTY() error {
 
 func (sc *Session) Resize(cols, rows int) error {
 	sc.manager.logger.Debug("Resizing SSH session", zap.String("id", sc.ID), zap.Int("cols", cols), zap.Int("rows", rows))
-	if sc.session == nil {
-		return usererr.Coded("ssh.no_active_session", "No active session")
+	sc.closeMu.Lock()
+	closed := sc.isClosed
+	sess := sc.session
+	sc.closeMu.Unlock()
+	if closed || sess == nil {
+		// Exec sessions keep the Term after the remote process exits;
+		// window resizes against a dead channel are ignored.
+		return nil
 	}
-	return sc.session.WindowChange(rows, cols)
+	return sess.WindowChange(rows, cols)
 }
 
 func (sc *Session) noteOutput() {

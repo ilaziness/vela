@@ -5,6 +5,7 @@ import (
 
 	"github.com/ilaziness/vela/internal/i18n"
 	"github.com/ilaziness/vela/ui/app"
+	"github.com/ilaziness/vela/ui/icons"
 	"github.com/ilaziness/vela/ui/layout"
 )
 
@@ -50,7 +51,7 @@ func IconRail(w *gui.Window, ctrl *app.Controller, chrome Chrome) gui.View {
 	})
 
 	agentBtn := railViewBtn("agent",
-		layout.RobotIcon(layout.RobotIconCfg{
+		icons.RobotIcon(icons.RobotIconCfg{
 			Size:  th.TextStyleIconLarge.Size,
 			Color: th.TextStyleIconLarge.Color,
 		}),

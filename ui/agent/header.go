@@ -8,6 +8,7 @@ import (
 	"github.com/ilaziness/vela/internal/agent"
 	"github.com/ilaziness/vela/internal/i18n"
 	"github.com/ilaziness/vela/ui/app"
+	"github.com/ilaziness/vela/ui/icons"
 	"github.com/ilaziness/vela/ui/layout"
 )
 
@@ -62,7 +63,7 @@ func header(w *gui.Window, ctrl *app.Controller, st *app.State) gui.View {
 				VAlign:  gui.VAlignMiddle,
 				Spacing: gui.SpacingTight,
 				Content: []gui.View{
-					layout.RobotIcon(layout.RobotIconCfg{
+					icons.RobotIcon(icons.RobotIconCfg{
 						Size:  th.TextStyleIconSmall.Size,
 						Color: th.TextStyleIconSmall.Color,
 					}),

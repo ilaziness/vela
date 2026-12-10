@@ -65,8 +65,7 @@ type IconTipButtonCfg struct {
 	ID    string
 	Glyph string
 	// IconView, when set, replaces Glyph as the button content: use it
-	// for icons the bundled glyph face cannot express (a drawn robot,
-	// for example).
+	// for icons the bundled glyph face cannot express (see ui/icons).
 	IconView gui.View
 	Tip      string
 	// Th is the current theme; callers pass gui.CurrentTheme().

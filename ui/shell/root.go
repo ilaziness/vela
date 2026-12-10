@@ -8,6 +8,7 @@ import (
 	agentui "github.com/ilaziness/vela/ui/agent"
 	"github.com/ilaziness/vela/ui/app"
 	chromeui "github.com/ilaziness/vela/ui/chrome"
+	dockerui "github.com/ilaziness/vela/ui/docker"
 	"github.com/ilaziness/vela/ui/session"
 	sftpui "github.com/ilaziness/vela/ui/sftp"
 	transferui "github.com/ilaziness/vela/ui/transfer"
@@ -75,6 +76,12 @@ func mainPane(w *gui.Window, ctrl *app.Controller, st *app.State) gui.View {
 				stage = gui.Row(flush(gui.ContainerCfg{
 					Sizing:  gui.FillFill,
 					Content: []gui.View{stage, transferui.TransferPanel(ctrl, tab)},
+				}))
+			}
+			if tab.DockerOpen {
+				stage = gui.Row(flush(gui.ContainerCfg{
+					Sizing:  gui.FillFill,
+					Content: []gui.View{stage, dockerui.DockerPanel(w, ctrl, tab)},
 				}))
 			}
 			if tab.SFTPOpen {

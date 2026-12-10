@@ -55,6 +55,11 @@ type Pane struct {
 	Protocol   termio.Protocol
 	BookmarkID string
 	OwnerKey   string
+	// ExecCmd is set for PTY-exec panes (docker exec / logs). Empty for
+	// normal login shells. When the remote process exits, ExecEnded
+	// becomes true and the Term scrollback is kept until the tab closes.
+	ExecCmd   string
+	ExecEnded bool
 }
 
 // paneIsEmpty reports whether the slot holds no session and no
@@ -90,6 +95,9 @@ type Tab struct {
 	// is shown on the right-side tool rail. Available for every
 	// connected session protocol, not only SSH.
 	CommandsOpen bool
+	// DockerOpen remembers whether this tab's container panel is shown
+	// on the right-side tool rail (SSH only).
+	DockerOpen bool
 	// BookmarkID scopes persisted tunnel rules for this session: set
 	// when the tab was dialed from a saved bookmark, empty for quick
 	// connects (whose tunnels stay temporary).
@@ -391,6 +399,15 @@ func (t *Tab) SyncActive() {
 	t.ConnErr = p.ConnErr
 	t.Status = aggregatePaneStatus(t.Panes)
 	t.Title = firstPaneLabel(t.Panes, t.Title)
+	// Host-scoped panels bind to the active login shell; drop them when
+	// focus moves onto a PTY-exec pane (docker logs/shell).
+	if p.ExecCmd != "" {
+		t.DockerOpen = false
+		t.SFTPOpen = false
+		t.PerfOpen = false
+		t.TunnelOpen = false
+		t.TransferOpen = false
+	}
 }
 
 // aggregatePaneStatus rolls pane states up to the tab dot: any live

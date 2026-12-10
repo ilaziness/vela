@@ -592,6 +592,7 @@ func (c *Controller) clearPaneNow(w *gui.Window, tabID string, idx int, sessID s
 	c.mu.Unlock()
 	c.tearDownSession(sessID)
 	c.DropPerf(sessID)
+	c.DropDocker(sessID)
 	c.DropTransfers(sessID)
 	wasActive := tab.ActivePane == idx
 	tab.Panes[idx] = Pane{Status: TabStatusIdle}
@@ -602,6 +603,7 @@ func (c *Controller) clearPaneNow(w *gui.Window, tabID string, idx int, sessID s
 		tab.TransferOpen = false
 		tab.TunnelOpen = false
 		tab.CommandsOpen = false
+		tab.DockerOpen = false
 		w.ClearFocus()
 	}
 	c.focusActiveTerm(st)

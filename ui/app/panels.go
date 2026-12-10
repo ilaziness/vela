@@ -2,8 +2,6 @@ package app
 
 import (
 	"github.com/go-gui-org/go-gui/gui"
-
-	"github.com/ilaziness/vela/internal/termio"
 )
 
 // PanelKind identifies the right-side panels that share the stage
@@ -17,21 +15,24 @@ const (
 	PanelTunnel
 	PanelTransfer
 	PanelCommands
+	PanelDocker
 )
 
 // TogglePanel flips one side panel for a tab. Opening a panel closes
 // whichever of the others was open. Closing the perf panel only hides
 // it; the background poller keeps sampling until DropPerf.
 //
-// Perf/tunnel/transfer require a connected SSH session. Commands is
-// available for any connected session protocol.
+// Perf/tunnel/transfer/docker require a connected SSH session. Commands
+// is available for any connected session protocol.
 func (c *Controller) TogglePanel(w *gui.Window, tabID string, kind PanelKind) {
 	st := gui.State[State](w)
 	tab := st.TabByID(tabID)
 	if tab == nil || tab.Kind != TabSession || tab.SessID == "" {
 		return
 	}
-	if kind != PanelCommands && tab.Protocol != termio.ProtocolSSH {
+	if kind == PanelCommands {
+		// any connected session protocol
+	} else if !SSHHostControls(tab) {
 		return
 	}
 	switch kind {
@@ -44,6 +45,7 @@ func (c *Controller) TogglePanel(w *gui.Window, tabID string, kind PanelKind) {
 		tab.TunnelOpen = false
 		tab.TransferOpen = false
 		tab.CommandsOpen = false
+		tab.DockerOpen = false
 		c.StartPerf(w, tab.SessID)
 	case PanelTunnel:
 		if tab.TunnelOpen {
@@ -54,6 +56,7 @@ func (c *Controller) TogglePanel(w *gui.Window, tabID string, kind PanelKind) {
 		tab.PerfOpen = false
 		tab.TransferOpen = false
 		tab.CommandsOpen = false
+		tab.DockerOpen = false
 		if tab.BookmarkID != "" {
 			c.refreshTunnelRules(w, tab.BookmarkID)
 		}
@@ -66,6 +69,7 @@ func (c *Controller) TogglePanel(w *gui.Window, tabID string, kind PanelKind) {
 		tab.PerfOpen = false
 		tab.TunnelOpen = false
 		tab.CommandsOpen = false
+		tab.DockerOpen = false
 		c.refreshTransfers(w, tab.SessID)
 	case PanelCommands:
 		if tab.CommandsOpen {
@@ -76,6 +80,18 @@ func (c *Controller) TogglePanel(w *gui.Window, tabID string, kind PanelKind) {
 		tab.PerfOpen = false
 		tab.TunnelOpen = false
 		tab.TransferOpen = false
+		tab.DockerOpen = false
 		c.RefreshCommandsLibrary()
+	case PanelDocker:
+		if tab.DockerOpen {
+			tab.DockerOpen = false
+			return
+		}
+		tab.DockerOpen = true
+		tab.PerfOpen = false
+		tab.TunnelOpen = false
+		tab.TransferOpen = false
+		tab.CommandsOpen = false
+		c.RefreshDocker(w, tab.SessID)
 	}
 }

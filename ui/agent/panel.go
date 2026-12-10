@@ -15,6 +15,7 @@ import (
 	"github.com/ilaziness/vela/internal/i18n"
 	"github.com/ilaziness/vela/ui/agent/model"
 	"github.com/ilaziness/vela/ui/app"
+	"github.com/ilaziness/vela/ui/icons"
 	"github.com/ilaziness/vela/ui/layout"
 )
 
@@ -383,7 +384,7 @@ func messageView(w *gui.Window, ctrl *app.Controller, st *app.State, chat *model
 
 	bubbleColor := th.ColorInterior
 	avatarBg := th.ColorActive
-	avatarIcon := layout.RobotIcon(layout.RobotIconCfg{
+	avatarIcon := icons.RobotIcon(icons.RobotIconCfg{
 		Size:  th.TextStyleIconSmall.Size,
 		Color: th.TextStyleIconSmall.Color,
 	})

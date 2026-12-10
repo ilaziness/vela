@@ -8,7 +8,7 @@ import (
 
 	"github.com/ilaziness/vela/internal/bookmark"
 	"github.com/ilaziness/vela/internal/i18n"
-	"github.com/ilaziness/vela/ui/bookmarks/oslogo"
+	"github.com/ilaziness/vela/ui/icons/oslogo"
 	"github.com/ilaziness/vela/ui/layout"
 )
 

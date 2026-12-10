@@ -1,7 +1,8 @@
 // Package oslogo embeds a curated set of official OS/distro logo SVGs for
-// bookmark icons. Logos are trademarks of their respective owners; they are
-// used here only to identify the target system of a connection (nominative
-// use), same as terminal tools like Tabby/FinalShell.
+// bookmark icons. Lives under ui/icons with the other hand-drawn / embedded
+// glyphs. Logos are trademarks of their respective owners; they are used
+// here only to identify the target system of a connection (nominative use),
+// same as terminal tools like Tabby/FinalShell.
 //
 // Sources: walkxcode/dashboard-icons and selfhst/icons (MIT), Lucide (ISC).
 package oslogo

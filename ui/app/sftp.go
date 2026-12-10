@@ -111,9 +111,26 @@ func (c *Controller) ToggleSFTP(w *gui.Window, tabID string) {
 	c.OpenSFTP(w, tabID)
 }
 
+// SSHHostControls reports whether the active pane is an SSH login
+// shell. PTY-exec panes (docker logs/exec) share ProtocolSSH but must
+// not expose host tools (SFTP, docker, tunnel, perf, transfer).
+func SSHHostControls(tab *Tab) bool {
+	if tab == nil || tab.Kind != TabSession || tab.SessID == "" || tab.Protocol != termio.ProtocolSSH {
+		return false
+	}
+	if len(tab.Panes) == 0 {
+		return true
+	}
+	idx := tab.ActivePane
+	if idx < 0 || idx >= len(tab.Panes) {
+		idx = 0
+	}
+	return tab.Panes[idx].ExecCmd == ""
+}
+
 // SFTPControls reports whether the tab may show the SFTP panel.
 func SFTPControls(tab *Tab) bool {
-	return tab != nil && tab.Kind == TabSession && tab.SessID != "" && tab.Protocol == termio.ProtocolSSH
+	return SSHHostControls(tab)
 }
 
 // SFTPCoversStage reports whether the SFTP panel is stacked over the

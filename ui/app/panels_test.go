@@ -36,34 +36,41 @@ func TestTogglePanelExclusive(t *testing.T) {
 
 	c.TogglePanel(w, "t1", PanelTunnel)
 	tab := st.TabByID("t1")
-	if !tab.TunnelOpen || tab.PerfOpen || tab.TransferOpen || tab.CommandsOpen {
+	if !tab.TunnelOpen || tab.PerfOpen || tab.TransferOpen || tab.CommandsOpen || tab.DockerOpen {
 		t.Fatalf("after tunnel: %+v", *tab)
 	}
 
 	// Opening perf closes tunnel.
 	c.TogglePanel(w, "t1", PanelPerf)
 	tab = st.TabByID("t1")
-	if !tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen || tab.CommandsOpen {
+	if !tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen || tab.CommandsOpen || tab.DockerOpen {
 		t.Fatalf("after perf: %+v", *tab)
 	}
 
 	// Opening transfer closes perf and tunnel stays closed.
 	c.TogglePanel(w, "t1", PanelTransfer)
 	tab = st.TabByID("t1")
-	if tab.PerfOpen || tab.TunnelOpen || !tab.TransferOpen || tab.CommandsOpen {
+	if tab.PerfOpen || tab.TunnelOpen || !tab.TransferOpen || tab.CommandsOpen || tab.DockerOpen {
 		t.Fatalf("after transfer: %+v", *tab)
 	}
 
-	// Opening commands closes transfer.
+	// Opening docker closes transfer.
+	c.TogglePanel(w, "t1", PanelDocker)
+	tab = st.TabByID("t1")
+	if tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen || tab.CommandsOpen || !tab.DockerOpen {
+		t.Fatalf("after docker: %+v", *tab)
+	}
+
+	// Opening commands closes docker.
 	c.TogglePanel(w, "t1", PanelCommands)
 	tab = st.TabByID("t1")
-	if tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen || !tab.CommandsOpen {
+	if tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen || !tab.CommandsOpen || tab.DockerOpen {
 		t.Fatalf("after commands: %+v", *tab)
 	}
 
 	// Toggling the open panel closes it.
 	c.TogglePanel(w, "t1", PanelCommands)
-	if tab = st.TabByID("t1"); tab.CommandsOpen || tab.TransferOpen || tab.PerfOpen || tab.TunnelOpen {
+	if tab = st.TabByID("t1"); tab.CommandsOpen || tab.TransferOpen || tab.PerfOpen || tab.TunnelOpen || tab.DockerOpen {
 		t.Fatalf("after commands close: %+v", *tab)
 	}
 }
@@ -138,10 +145,12 @@ func TestTogglePanelRejectsNonSession(t *testing.T) {
 
 	c.TogglePanel(w, "t1", PanelTunnel)
 	c.TogglePanel(w, "t2", PanelTunnel)
+	c.TogglePanel(w, "t1", PanelDocker)
+	c.TogglePanel(w, "t2", PanelDocker)
 	c.TogglePanel(w, "t1", PanelCommands)
 	c.TogglePanel(w, "t2", PanelCommands)
 	for _, tab := range st.Tabs {
-		if tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen || tab.CommandsOpen {
+		if tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen || tab.CommandsOpen || tab.DockerOpen {
 			t.Fatalf("panel opened on ineligible tab: %+v", tab)
 		}
 	}
@@ -159,8 +168,9 @@ func TestTogglePanelCommandsOnSerial(t *testing.T) {
 	c.TogglePanel(w, "t1", PanelPerf)
 	c.TogglePanel(w, "t1", PanelTunnel)
 	c.TogglePanel(w, "t1", PanelTransfer)
+	c.TogglePanel(w, "t1", PanelDocker)
 	tab := st.TabByID("t1")
-	if tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen {
+	if tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen || tab.DockerOpen {
 		t.Fatalf("SSH panels opened on serial: %+v", *tab)
 	}
 

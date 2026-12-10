@@ -4,8 +4,8 @@ import (
 	"github.com/go-gui-org/go-gui/gui"
 
 	"github.com/ilaziness/vela/internal/i18n"
-	"github.com/ilaziness/vela/internal/termio"
 	"github.com/ilaziness/vela/ui/app"
+	"github.com/ilaziness/vela/ui/icons"
 	"github.com/ilaziness/vela/ui/layout"
 )
 
@@ -24,6 +24,7 @@ const (
 	toolPerf     = "perf"
 	toolTunnel   = "tunnel"
 	toolTransfer = "transfer"
+	toolDocker   = "docker"
 )
 
 // TabRail is the right-side tool strip bound to the active live
@@ -31,7 +32,6 @@ const (
 // performance / tunnel / transfer stay SSH-only.
 func TabRail(ctrl *app.Controller, tab *app.Tab) gui.View {
 	th := gui.CurrentTheme()
-	isSSH := tab.Protocol == termio.ProtocolSSH
 
 	commandsBtn := toolBtn(toolCommands, gui.IconCode, i18n.T("shell.tools.commands"), th, tab.CommandsOpen, func(ctx gui.EventCtx) {
 		ctx.Consume()
@@ -49,9 +49,9 @@ func TabRail(ctrl *app.Controller, tab *app.Tab) gui.View {
 	}
 
 	var sshTools []gui.View
-	if isSSH {
-		// The three SSH side panels share the stage width, so
-		// TogglePanel keeps at most one of them open per tab.
+	if app.SSHHostControls(tab) {
+		// Host tools bind to a login shell; PTY-exec tabs omit them.
+		// Side panels share the stage width — TogglePanel keeps one open.
 		sshTools = []gui.View{
 			toolBtn(toolPerf, gui.IconActivity, i18n.T("shell.tools.perf"), th, tab.PerfOpen, func(ctx gui.EventCtx) {
 				ctx.Consume()
@@ -65,6 +65,15 @@ func TabRail(ctrl *app.Controller, tab *app.Tab) gui.View {
 				ctx.Consume()
 				ctrl.TogglePanel(ctx.Window, tab.ID, app.PanelTransfer)
 			}),
+			toolViewBtn(toolDocker,
+				icons.DockerIcon(icons.DockerIconCfg{
+					Size:  th.TextStyleIconLarge.Size,
+					Color: th.TextStyleIconLarge.Color,
+				}),
+				i18n.T("shell.tools.docker"), th, tab.DockerOpen, func(ctx gui.EventCtx) {
+					ctx.Consume()
+					ctrl.TogglePanel(ctx.Window, tab.ID, app.PanelDocker)
+				}),
 		}
 	}
 
@@ -101,9 +110,23 @@ func toolBtn(
 	active bool,
 	onClick func(gui.EventCtx),
 ) gui.View {
+	return toolViewBtn(id,
+		gui.Text(gui.TextCfg{Text: glyph, TextStyle: th.TextStyleIconLarge}),
+		tip, th, active, onClick)
+}
+
+// toolViewBtn is toolBtn for an icon the glyph face cannot express.
+func toolViewBtn(
+	id string,
+	icon gui.View,
+	tip string,
+	th gui.Theme,
+	active bool,
+	onClick func(gui.EventCtx),
+) gui.View {
 	return layout.IconTipButton(layout.IconTipButtonCfg{
 		ID:        "tool-" + id,
-		Glyph:     glyph,
+		IconView:  icon,
 		Tip:       tip,
 		Th:        th,
 		OnClick:   onClick,
