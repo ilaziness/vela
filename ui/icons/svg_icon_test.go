@@ -1,0 +1,76 @@
+package icons
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/go-gui-org/go-gui/gui"
+	"github.com/go-gui-org/go-gui/gui/backend/soft"
+)
+
+func TestPaperclipUsesCurrentColor(t *testing.T) {
+	if !strings.Contains(paperclipSVG, `stroke="currentColor"`) {
+		t.Fatal(`paperclip.svg must stroke with currentColor so SvgCfg.Color can tint it`)
+	}
+}
+
+func TestSVGIconSize(t *testing.T) {
+	const size = 18
+	win := gui.NewTestWindow(t, gui.WindowCfg{
+		Width:  64,
+		Height: 64,
+		OnInit: func(w *gui.Window) {
+			w.SetView(func(*gui.Window) gui.View {
+				return gui.Row(gui.ContainerCfg{
+					ID:     "svg-icons",
+					Sizing: gui.FitFit,
+					Content: []gui.View{
+						PaperclipIcon(PaperclipIconCfg{Size: size, Color: gui.White}),
+						DockerIcon(DockerIconCfg{Size: size, Color: gui.White}),
+					},
+				})
+			})
+		},
+	})
+	png := filepath.Join(t.TempDir(), "svg-icons.png")
+	if err := soft.RenderToPNG(win, 2, png); err != nil {
+		t.Fatal(err)
+	}
+	root := win.TestRender(nil)
+	row, ok := findShape(root, "svg-icons")
+	if !ok {
+		t.Fatal("missing svg-icons")
+	}
+	var boxes []gui.Layout
+	for i := range row.Children {
+		if row.Children[i].Shape != nil && row.Children[i].Shape.Width > 0 {
+			boxes = append(boxes, row.Children[i])
+		}
+	}
+	if len(boxes) != 2 {
+		t.Fatalf("icon count = %d, want 2", len(boxes))
+	}
+	for _, ly := range boxes {
+		if ly.Shape.Width != size || ly.Shape.Height != size {
+			t.Fatalf("icon size = %.1fx%.1f, want %v", ly.Shape.Width, ly.Shape.Height, size)
+		}
+	}
+	t.Logf("paperclip x=%.1f y=%.1f w=%.1f h=%.1f",
+		boxes[0].Shape.X, boxes[0].Shape.Y, boxes[0].Shape.Width, boxes[0].Shape.Height)
+}
+
+func findShape(ly *gui.Layout, id string) (*gui.Layout, bool) {
+	if ly == nil || ly.Shape == nil {
+		return nil, false
+	}
+	if ly.Shape.ID == id {
+		return ly, true
+	}
+	for i := range ly.Children {
+		if found, ok := findShape(&ly.Children[i], id); ok {
+			return found, true
+		}
+	}
+	return nil, false
+}

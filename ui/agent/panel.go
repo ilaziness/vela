@@ -948,8 +948,11 @@ func composer(w *gui.Window, ctrl *app.Controller, st *app.State, chat *model.Ch
 	})
 
 	attachBtn := layout.IconTipButton(layout.IconTipButtonCfg{
-		ID:       "agent-attach",
-		Glyph:    gui.IconFile,
+		ID: "agent-attach",
+		IconView: icons.PaperclipIcon(icons.PaperclipIconCfg{
+			Size:  th.TextStyleIconSmall.Size,
+			Color: th.TextStyleIconSmall.Color,
+		}),
 		Tip:      i18n.T("ai.attach.add"),
 		Th:       th,
 		Variant:  gui.ButtonGhost,

@@ -96,10 +96,6 @@ type IconTipButtonCfg struct {
 func IconTipButton(cfg IconTipButtonCfg) gui.View {
 	th := cfg.Th
 	cellID := cfg.ID
-	icon := cfg.Icon
-	if icon == (gui.TextStyle{}) {
-		icon = th.TextStyleIconSmall
-	}
 	return gui.Interactive(cellID, func(is gui.InteractionState) gui.View {
 		bg := gui.Color{}
 		if cfg.Active {
@@ -112,10 +108,6 @@ func IconTipButton(cfg IconTipButtonCfg) gui.View {
 			buttonSizing = gui.FillFill
 			wrapSizing = gui.FixedFixed
 			wrapW, wrapH = cfg.Size, cfg.Size
-		}
-		iconContent := gui.Text(gui.TextCfg{Text: cfg.Glyph, TextStyle: icon})
-		if cfg.IconView != nil {
-			iconContent = cfg.IconView
 		}
 		content := []gui.View{
 			gui.Button(gui.ButtonCfg{
@@ -130,7 +122,7 @@ func IconTipButton(cfg IconTipButtonCfg) gui.View {
 				HAlign:        gui.Some(gui.HAlignCenter),
 				VAlign:        gui.Some(gui.VAlignMiddle),
 				A11YCfg:       gui.A11YCfg{A11YLabel: cfg.Tip},
-				Content:       []gui.View{iconContent},
+				Content:       []gui.View{iconTipContent(cfg, th)},
 				OnClick:       cfg.OnClick,
 			}),
 		}
@@ -148,6 +140,17 @@ func IconTipButton(cfg IconTipButtonCfg) gui.View {
 			Content: content,
 		}))
 	})
+}
+
+func iconTipContent(cfg IconTipButtonCfg, th gui.Theme) gui.View {
+	if cfg.IconView != nil {
+		return cfg.IconView
+	}
+	icon := cfg.Icon
+	if icon == (gui.TextStyle{}) {
+		icon = th.TextStyleIconSmall
+	}
+	return gui.Text(gui.TextCfg{Text: cfg.Glyph, TextStyle: icon})
 }
 
 func iconTip(cfg IconTipButtonCfg, cellID string) gui.View {
