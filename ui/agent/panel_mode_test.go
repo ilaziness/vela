@@ -88,9 +88,19 @@ func TestComposerModeMenuOpenAndSelect(t *testing.T) {
 	}
 
 	root := win.TestRender(nil)
-	_ = mustFindByLeaf(t, win, root, "agent-mode-menu")
+	menu := mustFindByLeaf(t, win, root, "agent-mode-menu")
 	ask := mustFindByLeaf(t, win, root, "agent-mode-ask")
 	agentBtn := mustFindByLeaf(t, win, root, "agent-mode-agent")
+	t.Logf("menu w=%.1f ask w=%.1f agent w=%.1f", menu.Shape.Width, ask.Shape.Width, agentBtn.Shape.Width)
+	if ask.Shape.Width < 24 || agentBtn.Shape.Width < 24 {
+		t.Fatalf("menu items not clickable: ask w=%.1f agent w=%.1f", ask.Shape.Width, agentBtn.Shape.Width)
+	}
+	if got := triggerText(t, ask); got != i18n.T("ai.mode.ask") {
+		t.Fatalf("ask label = %q, want %q", got, i18n.T("ai.mode.ask"))
+	}
+	if got := triggerText(t, agentBtn); got != i18n.T("ai.mode.agent") {
+		t.Fatalf("agent label = %q, want %q", got, i18n.T("ai.mode.agent"))
+	}
 	if !ask.Shape.A11YState.Has(gui.AccessStateSelected) {
 		t.Fatal("Ask should be selected by default")
 	}
