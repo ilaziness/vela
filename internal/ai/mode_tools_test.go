@@ -101,17 +101,21 @@ func TestCollectActiveToolsAskOmitsDisabledReads(t *testing.T) {
 func TestAskDoesNotMountSkillsMiddleware(t *testing.T) {
 	e := &AIEngine{}
 	snap := snapWithMCPAndSkill()
-	mw, cleanup, err := e.buildRunMiddleware(snap, "", 0, nil, ModeAsk)
+	mounted := mountNameSet([]string{tool.ReadLocalFile}, nil, ModeAsk, snap)
+	mw, cleanup, err := e.buildRunMiddleware(snap, "", 0, nil, ModeAsk, mounted)
 	if err != nil {
 		t.Fatalf("ask middleware: %v", err)
 	}
 	if cleanup != nil {
 		t.Fatal("ask must not create a skills overlay")
 	}
-	if len(mw) != 2 {
-		t.Fatalf("ask middleware count = %d, want stream + approval only", len(mw))
+	if len(mw) != 3 {
+		t.Fatalf("ask middleware count = %d, want stream + mode gate + approval", len(mw))
 	}
-	if _, _, err := e.buildRunMiddleware(snap, "", 0, nil, ModeAgent); err == nil {
+	if _, ok := mw[1].(modeToolGate); !ok {
+		t.Fatalf("ask middleware[1] = %T, want modeToolGate", mw[1])
+	}
+	if _, _, err := e.buildRunMiddleware(snap, "", 0, nil, ModeAgent, nil); err == nil {
 		t.Fatal("agent with skills and an empty data dir should try to mount skills")
 	}
 }

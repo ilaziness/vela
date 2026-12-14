@@ -87,7 +87,8 @@ func (e *AIEngine) Run(ctx context.Context, req *AgentRequest, rd RunDeps, onEve
 		zap.Int("withToolsCount", len(activeTools)),
 	)
 
-	mw, cleanupSkills, err := e.buildRunMiddleware(snap, userDataDir, promptLen, rd.OnCheckpoint, mode)
+	mounted := mountNameSet(builtinNames, mcpNames, mode, snap)
+	mw, cleanupSkills, err := e.buildRunMiddleware(snap, userDataDir, promptLen, rd.OnCheckpoint, mode, mounted)
 	if err != nil {
 		return nil, err
 	}
@@ -172,10 +173,47 @@ func (e *AIEngine) Run(ctx context.Context, req *AgentRequest, rd RunDeps, onEve
 		}
 
 		interrupts := resp.Interrupts()
-		pending := pendingFromInterruptParts(interrupts)
+		pendingAll := pendingFromInterruptParts(interrupts)
+		resume = resume[:0]
+		var pending []PendingApproval
+		for _, p := range pendingAll {
+			// Ask: unmounted names must never surface as approval cards.
+			// modeToolGate normally fails them before interrupt; this is the
+			// belt-and-suspenders path if a hold still appears.
+			if IsAskMode(mode) {
+				if _, ok := mounted[p.ToolName]; !ok {
+					continue
+				}
+			}
+			pending = append(pending, p)
+		}
+		if IsAskMode(mode) {
+			for _, part := range interrupts {
+				if part == nil || part.ToolRequest == nil {
+					continue
+				}
+				name := part.ToolRequest.Name
+				if _, ok := mounted[name]; ok {
+					continue
+				}
+				ref := toolRequestRef(part.ToolRequest)
+				reason := fmt.Sprintf("tool %q is not available in Ask mode", name)
+				_ = onEvent(StreamEvent{
+					Type: EventToolOutputDenied, ToolCallID: ref, ToolName: name,
+					ApprovalID: ref, Reason: reason,
+				})
+				if rp := restartApprovalPart(part, false, reason); rp != nil {
+					resume = append(resume, rp)
+				}
+			}
+		}
 		if len(pending) == 0 {
-			// Interrupted but no ToolApproval holds we can claim — stop.
-			return applyStreamedText(storedTurn(resp, promptLen), streamed.String()), nil
+			if len(resume) == 0 {
+				// Interrupted but no ToolApproval holds we can claim — stop.
+				return applyStreamedText(storedTurn(resp, promptLen), streamed.String()), nil
+			}
+			history = resp.History()
+			continue
 		}
 
 		// Emit tool card + approval; wrapToolCall later emits output (may repeat input — MUI merges by toolCallId).
@@ -201,10 +239,15 @@ func (e *AIEngine) Run(ctx context.Context, req *AgentRequest, rd RunDeps, onEve
 			byID[d.ApprovalID] = d
 		}
 
-		resume = resume[:0]
 		for _, part := range interrupts {
 			if part == nil || part.ToolRequest == nil {
 				continue
+			}
+			name := part.ToolRequest.Name
+			if IsAskMode(mode) {
+				if _, ok := mounted[name]; !ok {
+					continue // already denied above
+				}
 			}
 			ref := toolRequestRef(part.ToolRequest)
 			d, ok := byID[ref]
@@ -214,7 +257,7 @@ func (e *AIEngine) Run(ctx context.Context, req *AgentRequest, rd RunDeps, onEve
 			if !d.Approved {
 				reason := denyReason(d.Reason)
 				_ = onEvent(StreamEvent{
-					Type: EventToolOutputDenied, ToolCallID: ref, ToolName: part.ToolRequest.Name,
+					Type: EventToolOutputDenied, ToolCallID: ref, ToolName: name,
 					ApprovalID: ref, Reason: reason,
 				})
 				if rp := restartApprovalPart(part, false, reason); rp != nil {
@@ -222,7 +265,7 @@ func (e *AIEngine) Run(ctx context.Context, req *AgentRequest, rd RunDeps, onEve
 				}
 				continue
 			}
-			if d.Terminal && part.ToolRequest.Name == tool.RunSSHCommand {
+			if d.Terminal && name == tool.RunSSHCommand {
 				// User chose "run in terminal": the UI types the command into
 				// the PTY itself; the tool skips exec and all echo. No
 				// ArmSSHExecCancel — there is no Exec to cancel, and arming it
@@ -230,7 +273,7 @@ func (e *AIEngine) Run(ctx context.Context, req *AgentRequest, rd RunDeps, onEve
 				if deps.TerminalExec != nil {
 					deps.TerminalExec.Mark(ref)
 				}
-			} else if part.ToolRequest.Name == tool.RunSSHCommand && deps.ArmSSHExecCancel != nil {
+			} else if name == tool.RunSSHCommand && deps.ArmSSHExecCancel != nil {
 				deps.ArmSSHExecCancel()
 			}
 			if rp := restartApprovalPart(part, true, ""); rp != nil {
@@ -293,17 +336,23 @@ func (e *AIEngine) buildRunMiddleware(
 	promptLen int,
 	onCheckpoint func([]ChatMessage),
 	mode string,
+	mounted map[string]struct{},
 ) (mw []genkitAI.Middleware, cleanup func(), err error) {
+	// AllowedTools means "run without interrupt". Everything else that
+	// reaches ToolApproval is held for chat approval — including tools
+	// that tool.Register defined at Init but this turn did not mount.
 	allowed := []string{tool.UpsertPlan, tool.ReadTerminal, middleware.SkillToolName}
 	if IsAskMode(mode) {
-		// read_terminal stays approval-free. Write/plan/skill tools are
-		// not in the registry, so they cannot raise an approval card.
+		// read_terminal stays approval-free when mounted. Other mounted
+		// read tools still interrupt for approval. Unmounted names are
+		// failed by modeToolGate before ToolApproval can hold them.
 		allowed = []string{tool.ReadTerminal}
 	}
-	mw = []genkitAI.Middleware{
-		toolStreamMiddleware{},
-		&middleware.ToolApproval{AllowedTools: allowed},
+	mw = []genkitAI.Middleware{toolStreamMiddleware{}}
+	if IsAskMode(mode) {
+		mw = append(mw, modeToolGate{allowed: mounted})
 	}
+	mw = append(mw, &middleware.ToolApproval{AllowedTools: allowed})
 
 	if skillsMounted(mode, snap) {
 		overlay, clean, oerr := ensureSkillsOverlay(userDataDir, snap.Skills)
