@@ -168,9 +168,13 @@ type State struct {
 	// assistant sidebar.
 	AgentHistoryOpen bool
 	// AgentMode is the assistant tool gate: "ask" or "agent".
-	// Empty means agent. It is app-wide (local_state ai.agent_mode),
+	// Empty means ask. It is app-wide (local_state ai.agent_mode),
 	// not per session, and switching it does not clear the draft.
 	AgentMode string
+	// AgentModeMenuOpen shows the Ask/Agent dropdown next to the
+	// composer mode trigger. Forced closed while generating or when
+	// the AI service is not ready.
+	AgentModeMenuOpen bool
 	// AgentDraft is the composer text.
 	AgentDraft string
 	// AgentAttachments are files queued in the composer. Picker items use

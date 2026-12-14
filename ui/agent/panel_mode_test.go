@@ -24,30 +24,27 @@ func TestComposerModeSwitchGeometry(t *testing.T) {
 
 	for _, width := range []int{420, 220} {
 		t.Run(widthName(width), func(t *testing.T) {
-			st, ctrl := readyComposer(t)
+			st, ctrl, _ := readyComposer(t)
 			win := renderComposer(t, st, ctrl, width, 240, "agent-mode-"+widthName(width)+".png")
 			root := win.TestRender(nil)
 			attach := mustFindByLeaf(t, win, root, "agent-attach")
-			mode := mustFindByLeaf(t, win, root, "agent-mode-switch")
-			ask := mustFindByLeaf(t, win, root, "agent-mode-ask")
-			agentBtn := mustFindByLeaf(t, win, root, "agent-mode-agent")
+			trigger := mustFindByLeaf(t, win, root, "agent-mode-trigger")
 			send := mustFindByLeaf(t, win, root, "agent-send")
 			actions := mustFindByLeaf(t, win, root, "agent-composer-actions")
 
-			t.Logf("width=%d attach x=%.1f cx=%.1f mode x=%.1f cx=%.1f w=%.1f ask w=%.1f agent w=%.1f send x=%.1f cx=%.1f actions h=%.1f attach h=%.1f",
+			t.Logf("width=%d attach x=%.1f cx=%.1f trigger x=%.1f cx=%.1f w=%.1f send x=%.1f cx=%.1f actions h=%.1f attach h=%.1f",
 				width,
 				attach.Shape.X, centerX(attach),
-				mode.Shape.X, centerX(mode), mode.Shape.Width,
-				ask.Shape.Width, agentBtn.Shape.Width,
+				trigger.Shape.X, centerX(trigger), trigger.Shape.Width,
 				send.Shape.X, centerX(send),
 				actions.Shape.Height, attach.Shape.Height)
 
-			if !(centerX(mode) > centerX(attach) && centerX(mode) < centerX(send)) {
-				t.Fatalf("mode center %.1f not between attach %.1f and send %.1f",
-					centerX(mode), centerX(attach), centerX(send))
+			if !(centerX(trigger) > centerX(attach) && centerX(trigger) < centerX(send)) {
+				t.Fatalf("trigger center %.1f not between attach %.1f and send %.1f",
+					centerX(trigger), centerX(attach), centerX(send))
 			}
-			if ask.Shape.Width < 24 || agentBtn.Shape.Width < 24 {
-				t.Fatalf("mode options not clickable: ask=%.1f agent=%.1f", ask.Shape.Width, agentBtn.Shape.Width)
+			if trigger.Shape.Width < 24 {
+				t.Fatalf("trigger not clickable: w=%.1f", trigger.Shape.Width)
 			}
 			if send.Shape.X+send.Shape.Width > float32(width)+1 || attach.Shape.X < 0 {
 				t.Fatalf("attach or send outside the row: attach x=%.1f send right=%.1f width=%d",
@@ -57,65 +54,111 @@ func TestComposerModeSwitchGeometry(t *testing.T) {
 			if actions.Shape.Height > attach.Shape.Height+8 {
 				t.Fatalf("action row wrapped: actions h=%.1f attach h=%.1f", actions.Shape.Height, attach.Shape.Height)
 			}
-			if abs32(centerY(mode)-centerY(attach)) > 4 || abs32(centerY(mode)-centerY(send)) > 4 {
-				t.Fatalf("mode not vertically aligned: mode cy=%.1f attach cy=%.1f send cy=%.1f",
-					centerY(mode), centerY(attach), centerY(send))
+			if abs32(centerY(trigger)-centerY(attach)) > 4 || abs32(centerY(trigger)-centerY(send)) > 4 {
+				t.Fatalf("trigger not vertically aligned: trigger cy=%.1f attach cy=%.1f send cy=%.1f",
+					centerY(trigger), centerY(attach), centerY(send))
 			}
-			if !agentBtn.Shape.A11YState.Has(gui.AccessStateSelected) {
-				t.Fatal("default selection should be Agent")
-			}
-			if ask.Shape.A11YState.Has(gui.AccessStateSelected) {
-				t.Fatal("Ask should not be selected by default")
+			if triggerLabel := triggerText(t, trigger); triggerLabel != i18n.T("ai.mode.ask") {
+				t.Fatalf("default trigger label = %q, want Ask", triggerLabel)
 			}
 		})
 	}
 }
 
-func TestComposerModeClickKeepsDraftAndFocus(t *testing.T) {
+func TestComposerModeMenuOpenAndSelect(t *testing.T) {
 	i18n.SetLanguage(i18n.LangEn)
-	st, ctrl := readyComposer(t)
+	st, ctrl, store := readyComposer(t)
 	st.AgentDraft = "keep me"
 	st.AgentAttachments = []model.Attachment{{Filename: "a.txt", Path: "a.txt"}}
 	st.AgentChat.AppendUser("hello", nil)
-	win := renderComposer(t, st, ctrl, 420, 240, "agent-mode-click.png")
+	win := renderComposer(t, st, ctrl, 420, 280, "agent-mode-menu.png")
 
 	composerID := mustResolve(t, win, "agent-composer")
 	if err := win.TestFocus(composerID); err != nil {
 		t.Fatal(err)
 	}
-	askID := mustResolve(t, win, "agent-mode-ask")
-	if err := win.TestClick(askID); err != nil {
+	if err := win.TestClick(mustResolve(t, win, "agent-mode-trigger")); err != nil {
 		t.Fatal(err)
 	}
-	if st.AgentMode != app.AgentModeAsk {
-		t.Fatalf("mode = %q, want ask", st.AgentMode)
+	if !st.AgentModeMenuOpen {
+		t.Fatal("trigger click did not open the mode menu")
+	}
+	if win.FocusID() != composerID {
+		t.Fatalf("focus = %q, want %q", win.FocusID(), composerID)
+	}
+
+	root := win.TestRender(nil)
+	_ = mustFindByLeaf(t, win, root, "agent-mode-menu")
+	ask := mustFindByLeaf(t, win, root, "agent-mode-ask")
+	agentBtn := mustFindByLeaf(t, win, root, "agent-mode-agent")
+	if !ask.Shape.A11YState.Has(gui.AccessStateSelected) {
+		t.Fatal("Ask should be selected by default")
+	}
+	if agentBtn.Shape.A11YState.Has(gui.AccessStateSelected) {
+		t.Fatal("Agent should not be selected by default")
+	}
+
+	if err := win.TestClick(mustResolve(t, win, "agent-mode-agent")); err != nil {
+		t.Fatal(err)
+	}
+	if st.AgentMode != app.AgentModeAgent {
+		t.Fatalf("mode = %q, want agent", st.AgentMode)
+	}
+	if st.AgentModeMenuOpen {
+		t.Fatal("menu stayed open after selecting Agent")
 	}
 	if st.AgentDraft != "keep me" || len(st.AgentAttachments) != 1 || len(st.AgentChat.Messages) != 1 {
-		t.Fatalf("click cleared composer state: draft=%q atts=%d msgs=%d",
+		t.Fatalf("select cleared composer state: draft=%q atts=%d msgs=%d",
 			st.AgentDraft, len(st.AgentAttachments), len(st.AgentChat.Messages))
 	}
 	if win.FocusID() != composerID {
 		t.Fatalf("focus = %q, want %q", win.FocusID(), composerID)
 	}
-	root := win.TestRender(nil)
-	ask := mustFindByLeaf(t, win, root, "agent-mode-ask")
-	agentBtn := mustFindByLeaf(t, win, root, "agent-mode-agent")
-	if !ask.Shape.A11YState.Has(gui.AccessStateSelected) || agentBtn.Shape.A11YState.Has(gui.AccessStateSelected) {
-		t.Fatal("Ask click did not move the selected state")
+	root = win.TestRender(nil)
+	trigger := mustFindByLeaf(t, win, root, "agent-mode-trigger")
+	if got := triggerText(t, trigger); got != i18n.T("ai.mode.agent") {
+		t.Fatalf("trigger label = %q, want Agent", got)
+	}
+	if store.AgentMode() != app.AgentModeAgent {
+		t.Fatalf("persisted mode = %q, want agent", store.AgentMode())
 	}
 
+	// Toggle closed without changing mode.
+	if err := win.TestClick(mustResolve(t, win, "agent-mode-trigger")); err != nil {
+		t.Fatal(err)
+	}
+	if !st.AgentModeMenuOpen {
+		t.Fatal("second trigger click should open the menu")
+	}
+	if err := win.TestClick(mustResolve(t, win, "agent-mode-trigger")); err != nil {
+		t.Fatal(err)
+	}
+	if st.AgentModeMenuOpen {
+		t.Fatal("third trigger click should close the menu")
+	}
+	if st.AgentMode != app.AgentModeAgent {
+		t.Fatalf("toggle closed changed mode to %q", st.AgentMode)
+	}
+
+	// Generating: trigger disabled, menu forced closed, mode unchanged.
+	st.AgentModeMenuOpen = true
 	st.AgentChat.Running = true
 	_ = win.TestRender(nil)
-	// Disabled controls reject the click. The mode must stay put either way.
-	_ = win.TestClick(mustResolve(t, win, "agent-mode-agent"))
-	if st.AgentMode != app.AgentModeAsk {
+	if st.AgentModeMenuOpen {
+		t.Fatal("menu must close while running")
+	}
+	_ = win.TestClick(mustResolve(t, win, "agent-mode-trigger"))
+	if st.AgentModeMenuOpen {
+		t.Fatal("menu opened while running")
+	}
+	if st.AgentMode != app.AgentModeAgent {
 		t.Fatalf("mode changed while running: %q", st.AgentMode)
 	}
 }
 
 func TestComposerModeShortcutFocusGate(t *testing.T) {
 	i18n.SetLanguage(i18n.LangEn)
-	st, ctrl := readyComposer(t)
+	st, ctrl, _ := readyComposer(t)
 	st.AgentOpen = true
 	win := renderComposer(t, st, ctrl, 420, 280, "agent-mode-key.png")
 	sc, ok := keybindui.ShortcutFor("CmdOrCtrl+Shift+M")
@@ -143,14 +186,15 @@ func TestComposerModeShortcutFocusGate(t *testing.T) {
 	if err := win.TestKey(mustResolve(t, win, "agent-composer"), gui.KeyM, mods); err != nil {
 		t.Fatal(err)
 	}
-	if st.AgentMode != app.AgentModeAsk {
-		t.Fatalf("composer shortcut mode = %q, want ask", st.AgentMode)
+	// Empty preference is Ask; the first toggle must land on Agent.
+	if st.AgentMode != app.AgentModeAgent {
+		t.Fatalf("composer shortcut mode = %q, want agent", st.AgentMode)
 	}
 
 	if err := win.TestKey(mustResolve(t, win, "focus-other"), gui.KeyM, mods); err != nil {
 		t.Fatal(err)
 	}
-	if st.AgentMode != app.AgentModeAsk {
+	if st.AgentMode != app.AgentModeAgent {
 		t.Fatalf("shortcut outside the composer changed mode to %q", st.AgentMode)
 	}
 
@@ -158,12 +202,12 @@ func TestComposerModeShortcutFocusGate(t *testing.T) {
 	if err := win.TestKey(mustResolve(t, win, "agent-composer"), gui.KeyM, mods); err != nil {
 		t.Fatal(err)
 	}
-	if st.AgentMode != app.AgentModeAsk {
+	if st.AgentMode != app.AgentModeAgent {
 		t.Fatalf("shortcut while running changed mode to %q", st.AgentMode)
 	}
 }
 
-func readyComposer(t *testing.T) (*app.State, *app.Controller) {
+func readyComposer(t *testing.T) (*app.State, *app.Controller, *config.Store) {
 	t.Helper()
 	store := &config.Store{Config: &config.Config{
 		General: config.GeneralConfig{UserDataDir: t.TempDir()},
@@ -175,7 +219,7 @@ func readyComposer(t *testing.T) (*app.State, *app.Controller) {
 	ctrl.SetBookmarkDial(app.BookmarkDialDeps{Store: store})
 	chat := model.NewChat("s1")
 	st := &app.State{AgentOpen: true, AgentChat: chat, AgentSessionID: "s1"}
-	return st, ctrl
+	return st, ctrl, store
 }
 
 func renderComposer(t *testing.T, st *app.State, ctrl *app.Controller, width, height int, pngName string) *gui.Window {
@@ -233,4 +277,31 @@ func widthName(w int) string {
 		return "narrow"
 	}
 	return "wide"
+}
+
+func triggerText(t *testing.T, ly *gui.Layout) string {
+	t.Helper()
+	if ly == nil || ly.Shape == nil {
+		t.Fatal("nil trigger layout")
+	}
+	var walk func(*gui.Layout) string
+	walk = func(n *gui.Layout) string {
+		if n == nil || n.Shape == nil {
+			return ""
+		}
+		if n.Shape.TC != nil && n.Shape.TC.Text != "" {
+			return n.Shape.TC.Text
+		}
+		for i := range n.Children {
+			if s := walk(&n.Children[i]); s != "" {
+				return s
+			}
+		}
+		return ""
+	}
+	if s := walk(ly); s != "" {
+		return s
+	}
+	t.Fatal("trigger has no text")
+	return ""
 }

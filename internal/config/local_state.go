@@ -174,7 +174,7 @@ func (s *Store) RememberDialogPath(selected string) {
 }
 
 // AgentMode returns the shared Ask/Agent preference. Empty or unknown
-// values are agent, matching the pre-switch product behavior.
+// values are ask (no preference defaults to Ask).
 func (s *Store) AgentMode() string {
 	s.localMu.Lock()
 	mode := s.local.AI.AgentMode
@@ -182,8 +182,8 @@ func (s *Store) AgentMode() string {
 	return ai.NormalizeMode(mode)
 }
 
-// SetAgentMode persists the shared Ask/Agent preference. Agent is the
-// default, so writing agent over an empty value is a no-op.
+// SetAgentMode persists the shared Ask/Agent preference. Ask is the
+// default, so writing ask over an empty value is a no-op.
 func (s *Store) SetAgentMode(mode string) error {
 	mode = ai.NormalizeMode(mode)
 	s.localMu.Lock()

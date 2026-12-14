@@ -24,7 +24,7 @@ func (c *Controller) restoreAgentMode(st *State) {
 	}
 	if c == nil || c.store == nil {
 		if st.AgentMode == "" {
-			st.AgentMode = ai.ModeAgent
+			st.AgentMode = ai.ModeAsk
 		}
 		return
 	}

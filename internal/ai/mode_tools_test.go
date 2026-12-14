@@ -84,10 +84,10 @@ func TestCollectActiveToolsAskAndAgent(t *testing.T) {
 		t.Fatal("agent should mount skills when the catalog has some")
 	}
 
-	// Unknown and empty modes stay on the agent tool set.
+	// Unknown and empty modes follow the Ask default (no preference).
 	_, emptyNames, emptyMCP := collectActiveTools(tools, deps, snap, "")
-	if !sameNames(emptyNames, wantAgent) || !slices.Contains(emptyMCP, "mcp_remote") {
-		t.Fatalf("empty mode tools = %v mcp = %v", emptyNames, emptyMCP)
+	if !sameNames(emptyNames, wantAsk) || len(emptyMCP) != 0 {
+		t.Fatalf("empty mode tools = %v mcp = %v, want ask set", emptyNames, emptyMCP)
 	}
 }
 

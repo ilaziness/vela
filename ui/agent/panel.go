@@ -888,33 +888,95 @@ func approvalButtons(w *gui.Window, ctrl *app.Controller, ap *model.Approval) []
 	return btns
 }
 
-// modeSwitch is the Ask/Agent pair on the composer action row, after
-// attach and before send. Clicks do not take focus (FocusDisabled).
-// A narrow row shrinks the pair down to MinWidth and clips the labels;
-// both options stay clickable.
+// modeSwitch is the Ask/Agent trigger on the composer action row, after
+// attach and before send. Clicks do not take focus (FocusDisabled). A
+// narrow row shrinks the trigger to MinWidth and clips the label; the
+// control stays clickable. The dropdown lists Ask and Agent.
 func modeSwitch(ctrl *app.Controller, st *app.State, disabled bool) gui.View {
-	mode := app.AgentModeAgent
-	if st != nil && st.AgentMode == app.AgentModeAsk {
-		mode = app.AgentModeAsk
+	mode := app.AgentModeAsk
+	if st != nil {
+		if disabled {
+			st.AgentModeMenuOpen = false
+		}
+		if st.AgentMode == app.AgentModeAgent {
+			mode = app.AgentModeAgent
+		}
 	}
-	return gui.Row(layout.Flush(gui.ContainerCfg{
-		ID:           "agent-mode-switch",
+	label := i18n.T("ai.mode.ask")
+	if mode == app.AgentModeAgent {
+		label = i18n.T("ai.mode.agent")
+	}
+	// Clip only the trigger label so a narrow sidebar can shrink it;
+	// the float menu must stay outside ClipContents or it is cut off.
+	trigger := gui.Row(layout.Flush(gui.ContainerCfg{
 		Sizing:       gui.FillFit,
-		MinWidth:     76,
-		MaxWidth:     168,
+		MinWidth:     32,
+		MaxWidth:     96,
 		Clip:         true,
 		ClipContents: true,
 		VAlign:       gui.VAlignMiddle,
-		Padding:      gui.NewPadding(0, 0, 0, 8),
-		Spacing:      gui.SpacingTight,
 		Content: []gui.View{
-			modeButton(ctrl, "agent-mode-ask", i18n.T("ai.mode.ask"), app.AgentModeAsk, mode == app.AgentModeAsk, disabled),
-			modeButton(ctrl, "agent-mode-agent", i18n.T("ai.mode.agent"), app.AgentModeAgent, mode == app.AgentModeAgent, disabled),
+			gui.Button(gui.ButtonCfg{
+				ID:            "agent-mode-trigger",
+				Label:         label,
+				Variant:       gui.ButtonGhost,
+				Sizing:        gui.FillFit,
+				MinWidth:      32,
+				Padding:       gui.NewPadding(4, 10, 4, 10),
+				FocusDisabled: true,
+				Disabled:      disabled,
+				HAlign:        gui.Some(gui.HAlignCenter),
+				VAlign:        gui.Some(gui.VAlignMiddle),
+				OnClick: func(ctx gui.EventCtx) {
+					ctx.Consume()
+					s := gui.State[app.State](ctx.Window)
+					if s == nil || disabled {
+						return
+					}
+					s.AgentModeMenuOpen = !s.AgentModeMenuOpen
+				},
+			}),
+		},
+	}))
+	content := []gui.View{trigger}
+	if st != nil && st.AgentModeMenuOpen && !disabled {
+		content = append(content, modeMenu(ctrl, mode))
+	}
+	return gui.Row(layout.Flush(gui.ContainerCfg{
+		ID:       "agent-mode-switch",
+		Sizing:   gui.FillFit,
+		MinWidth: 40,
+		VAlign:   gui.VAlignMiddle,
+		Padding:  gui.NewPadding(0, 0, 0, 8),
+		Content:  content,
+	}))
+}
+
+func modeMenu(ctrl *app.Controller, current string) gui.View {
+	th := gui.CurrentTheme()
+	return gui.Column(layout.Flush(gui.ContainerCfg{
+		ID:            "agent-mode-menu",
+		Sizing:        gui.FitFit,
+		MinWidth:      88,
+		Color:         th.ColorPanel,
+		ColorBorder:   th.ColorBorder,
+		SizeBorder:    gui.BorderPx(1),
+		Radius:        gui.RadiusSmall,
+		Padding:       gui.NewPadding(4, 4, 4, 4),
+		Spacing:       gui.SpacingTight,
+		Float:         true,
+		FloatAutoFlip: true,
+		FloatAnchor:   gui.FloatBottomLeft,
+		FloatTieOff:   gui.FloatTopLeft,
+		FloatZIndex:   20,
+		Content: []gui.View{
+			modeMenuItem(ctrl, "agent-mode-ask", i18n.T("ai.mode.ask"), app.AgentModeAsk, current == app.AgentModeAsk),
+			modeMenuItem(ctrl, "agent-mode-agent", i18n.T("ai.mode.agent"), app.AgentModeAgent, current == app.AgentModeAgent),
 		},
 	}))
 }
 
-func modeButton(ctrl *app.Controller, id, label, mode string, selected, disabled bool) gui.View {
+func modeMenuItem(ctrl *app.Controller, id, label, mode string, selected bool) gui.View {
 	variant := gui.ButtonGhost
 	var a11y gui.AccessState
 	if selected {
@@ -926,18 +988,30 @@ func modeButton(ctrl *app.Controller, id, label, mode string, selected, disabled
 		Label:         label,
 		Variant:       variant,
 		Sizing:        gui.FillFit,
-		MinWidth:      32,
+		MinWidth:      72,
 		Padding:       gui.NewPadding(4, 10, 4, 10),
 		FocusDisabled: true,
-		Disabled:      disabled,
 		A11YState:     a11y,
-		HAlign:        gui.Some(gui.HAlignCenter),
+		HAlign:        gui.Some(gui.HAlignStart),
 		VAlign:        gui.Some(gui.VAlignMiddle),
 		OnClick: func(ctx gui.EventCtx) {
 			ctx.Consume()
+			s := gui.State[app.State](ctx.Window)
+			if s != nil {
+				s.AgentModeMenuOpen = false
+			}
 			ctrl.AgentSetMode(ctx.Window, mode)
 		},
 	})
+}
+
+func closeAgentModeMenu(w *gui.Window) {
+	if w == nil {
+		return
+	}
+	if s := gui.State[app.State](w); s != nil {
+		s.AgentModeMenuOpen = false
+	}
 }
 
 // composer is the bottom input row: multiline draft + send/stop.
@@ -983,6 +1057,7 @@ func composer(w *gui.Window, ctrl *app.Controller, st *app.State, chat *model.Ch
 		},
 		OnClick: func(ctx gui.EventCtx) {
 			ctx.Consume()
+			closeAgentModeMenu(ctx.Window)
 			s := gui.State[app.State](ctx.Window)
 			if running {
 				ctrl.AgentStop()
@@ -1011,6 +1086,7 @@ func composer(w *gui.Window, ctrl *app.Controller, st *app.State, chat *model.Ch
 		Disabled: !svcReady || running,
 		OnClick: func(ctx gui.EventCtx) {
 			ctx.Consume()
+			closeAgentModeMenu(ctx.Window)
 			ctrl.AgentPickAttachments(ctx.Window)
 		},
 	})

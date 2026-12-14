@@ -10,13 +10,14 @@ const (
 	ModeAgent = "agent"
 )
 
-// NormalizeMode maps empty or unknown values to agent so an upgrade
-// keeps today's capabilities. Only the exact ask token (any case) is ask.
+// NormalizeMode maps empty or unknown values to ask (the product
+// default with no preference). Only the exact agent token (any case)
+// is agent; everything else, including "", is ask.
 func NormalizeMode(mode string) string {
-	if strings.EqualFold(strings.TrimSpace(mode), ModeAsk) {
-		return ModeAsk
+	if strings.EqualFold(strings.TrimSpace(mode), ModeAgent) {
+		return ModeAgent
 	}
-	return ModeAgent
+	return ModeAsk
 }
 
 // IsAskMode reports whether mode is the read-only ask gate.

@@ -30,17 +30,25 @@ func TestAgentSetModeKeepsDraftAndPersists(t *testing.T) {
 	c.SetAgent(agent.New(agent.Deps{Store: store, Logger: zap.NewNop()}))
 	c.SetBookmarkDial(BookmarkDialDeps{Store: store})
 
-	c.AgentSetMode(w, AgentModeAsk)
-	if st.AgentMode != AgentModeAsk || st.AgentDraft != "draft" || len(st.AgentAttachments) != 1 || len(st.AgentChat.Messages) != 1 {
+	if store.AgentMode() != AgentModeAsk {
+		t.Fatalf("empty preference = %q, want ask", store.AgentMode())
+	}
+	c.AgentSetMode(w, AgentModeAgent)
+	if st.AgentMode != AgentModeAgent || st.AgentDraft != "draft" || len(st.AgentAttachments) != 1 || len(st.AgentChat.Messages) != 1 {
 		t.Fatalf("mode=%q draft=%q atts=%d msgs=%d", st.AgentMode, st.AgentDraft, len(st.AgentAttachments), len(st.AgentChat.Messages))
 	}
-	if store.AgentMode() != AgentModeAsk {
+	if store.AgentMode() != AgentModeAgent {
 		t.Fatalf("stored mode = %q", store.AgentMode())
+	}
+	restored := &State{}
+	c.restoreAgentMode(restored)
+	if restored.AgentMode != AgentModeAgent {
+		t.Fatalf("restored mode = %q, want agent", restored.AgentMode)
 	}
 
 	st.AgentChat.Running = true
-	c.AgentSetMode(w, AgentModeAgent)
-	if st.AgentMode != AgentModeAsk {
+	c.AgentSetMode(w, AgentModeAsk)
+	if st.AgentMode != AgentModeAgent {
 		t.Fatalf("running switch changed mode to %q", st.AgentMode)
 	}
 }
