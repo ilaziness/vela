@@ -889,9 +889,10 @@ func approvalButtons(w *gui.Window, ctrl *app.Controller, ap *model.Approval) []
 }
 
 // modeSwitch is the Ask/Agent trigger on the composer action row, after
-// attach and before send. Clicks do not take focus (FocusDisabled). A
-// narrow row shrinks the trigger to MinWidth and clips the label; the
-// control stays clickable. The dropdown lists Ask and Agent.
+// attach and before send. Clicks do not take focus (FocusDisabled).
+// Width follows the label + compact padding (FitFit); the actions-row
+// spacer absorbs leftover space so the send button stays on the right.
+// The dropdown lists Ask and Agent.
 func modeSwitch(ctrl *app.Controller, st *app.State, disabled bool) gui.View {
 	mode := app.AgentModeAsk
 	if st != nil {
@@ -906,12 +907,12 @@ func modeSwitch(ctrl *app.Controller, st *app.State, disabled bool) gui.View {
 	if mode == app.AgentModeAgent {
 		label = i18n.T("ai.mode.agent")
 	}
-	// Clip only the trigger label so a narrow sidebar can shrink it;
-	// the float menu must stay outside ClipContents or it is cut off.
+	// FitFit keeps the trigger content-sized; clip only the trigger
+	// label if a tight row still constrains it. The float menu must
+	// stay outside ClipContents or it is cut off.
 	trigger := gui.Row(layout.Flush(gui.ContainerCfg{
-		Sizing:       gui.FillFit,
+		Sizing:       gui.FitFit,
 		MinWidth:     32,
-		MaxWidth:     96,
 		Clip:         true,
 		ClipContents: true,
 		VAlign:       gui.VAlignMiddle,
@@ -920,7 +921,7 @@ func modeSwitch(ctrl *app.Controller, st *app.State, disabled bool) gui.View {
 				ID:            "agent-mode-trigger",
 				Label:         label,
 				Variant:       gui.ButtonGhost,
-				Sizing:        gui.FillFit,
+				Sizing:        gui.FitFit,
 				MinWidth:      32,
 				Padding:       gui.NewPadding(4, 4, 4, 4),
 				FocusDisabled: true,
@@ -944,7 +945,7 @@ func modeSwitch(ctrl *app.Controller, st *app.State, disabled bool) gui.View {
 	}
 	return gui.Row(layout.Flush(gui.ContainerCfg{
 		ID:       "agent-mode-switch",
-		Sizing:   gui.FillFit,
+		Sizing:   gui.FitFit,
 		MinWidth: 40,
 		VAlign:   gui.VAlignMiddle,
 		Padding:  gui.NewPadding(0, 0, 0, 8),

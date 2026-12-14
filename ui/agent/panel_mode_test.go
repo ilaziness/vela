@@ -46,6 +46,10 @@ func TestComposerModeSwitchGeometry(t *testing.T) {
 			if trigger.Shape.Width < 24 {
 				t.Fatalf("trigger not clickable: w=%.1f", trigger.Shape.Width)
 			}
+			// Wide composer: trigger must stay content-sized, not FillFit to MaxWidth 96.
+			if width >= 300 && trigger.Shape.Width >= 70 {
+				t.Fatalf("wide trigger too wide: w=%.1f, want content-sized < 70", trigger.Shape.Width)
+			}
 			if send.Shape.X+send.Shape.Width > float32(width)+1 || attach.Shape.X < 0 {
 				t.Fatalf("attach or send outside the row: attach x=%.1f send right=%.1f width=%d",
 					attach.Shape.X, send.Shape.X+send.Shape.Width, width)
