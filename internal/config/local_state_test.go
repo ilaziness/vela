@@ -69,6 +69,56 @@ func TestSaveLoadLocalState(t *testing.T) {
 	}
 }
 
+func TestAgentModeRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	store := &Store{
+		Config: &Config{General: GeneralConfig{UserDataDir: dir}},
+		logger: zap.NewNop(),
+	}
+	if got := store.AgentMode(); got != "ask" {
+		t.Fatalf("default mode = %q, want ask", got)
+	}
+	if err := store.SetAgentMode("agent"); err != nil {
+		t.Fatal(err)
+	}
+	store2 := &Store{
+		Config: &Config{General: GeneralConfig{UserDataDir: dir}},
+		logger: zap.NewNop(),
+	}
+	store2.LoadLocalState()
+	if got := store2.AgentMode(); got != "agent" {
+		t.Fatalf("saved agent restored as %q", got)
+	}
+	if err := store.SetAgentMode("nope"); err != nil {
+		t.Fatal(err)
+	}
+	store2.LoadLocalState()
+	if got := store2.AgentMode(); got != "ask" {
+		t.Fatalf("unknown mode persisted as %q, want ask", got)
+	}
+	if err := store.SetAgentMode("AGENT"); err != nil {
+		t.Fatal(err)
+	}
+	store2.LoadLocalState()
+	if got := store2.AgentMode(); got != "agent" {
+		t.Fatalf("mode = %q, want agent", got)
+	}
+	if err := store.SaveWindow(WindowGeometry{Width: 1000, Height: 800}); err != nil {
+		t.Fatal(err)
+	}
+	store2.LoadLocalState()
+	if got := store2.AgentMode(); got != "agent" {
+		t.Fatalf("window save dropped mode: %q", got)
+	}
+	if err := store.SetAgentMode("ASK"); err != nil {
+		t.Fatal(err)
+	}
+	store2.LoadLocalState()
+	if got := store2.AgentMode(); got != "ask" {
+		t.Fatalf("ask round-trip = %q", got)
+	}
+}
+
 func TestSaveWindowPreservesDirs(t *testing.T) {
 	dir := t.TempDir()
 	store := &Store{

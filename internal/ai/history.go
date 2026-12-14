@@ -34,6 +34,9 @@ type AgentRequest struct {
 	SystemPrompt string
 	EnableSSH    bool
 	LinkID       string
+	// Mode is "ask" or "agent" for this turn. Empty or unknown means ask.
+	// The tool set and system prompt must both follow it.
+	Mode string
 	// ResumeParts, when set, starts with WithResume (cold approval path; no new user message).
 	ResumeParts []*genkitAI.Part
 }

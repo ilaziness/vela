@@ -41,6 +41,10 @@ type PromptOptions struct {
 	EnableWebSearch bool
 	PlanJSON        string // authoritative session plan snapshot; empty skips Current plan
 	UILanguage      string // en / zh-CN / zh-TW
+	// Ask selects the read-only prompt body. Callers set this from
+	// IsAskMode(Mode); the zero value keeps the agent prompt (unlike
+	// NormalizeMode(""), which defaults UI/persistence to ask).
+	Ask bool
 }
 
 var (
@@ -81,6 +85,8 @@ func BuildSystemPromptOpts(opts PromptOptions) string {
 				"enableSSH":       opts.EnableSSH,
 				"enableFS":        opts.EnableFS,
 				"enableWebSearch": opts.EnableWebSearch,
+				"enableWrite":     !opts.Ask,
+				"askMode":         opts.Ask,
 			},
 		}, nil)
 		if renderErr != nil {
@@ -94,7 +100,7 @@ func BuildSystemPromptOpts(opts PromptOptions) string {
 	b.WriteString(strings.TrimSpace(body))
 	appendAllowDirsSection(&b, opts)
 	appendCurrentSessionSection(&b, opts)
-	appendCurrentPlanSection(&b, opts.PlanJSON)
+	appendCurrentPlanSection(&b, opts.PlanJSON, opts.Ask)
 	return b.String()
 }
 
@@ -120,12 +126,20 @@ func fallbackSystemPrompt(opts PromptOptions, uiLang string) string {
 	b.WriteString("You are Vela's built-in AI assistant (Agent) in a desktop terminal client sidebar. Current protocol is under Current session — do not assume SSH by default.\n")
 	fmt.Fprintf(&b, "Respond in the user's UI language: %s (including refusals).\n", uiLang)
 	b.WriteString("Only answer operations-related questions (Linux/Unix, terminals, servers, networking, processes, services, logs, files, scripts, configs). If a message mixes topics, answer only the operations part. If unrelated, do not answer it, do not use tools, and reply briefly that you cannot answer.\n")
-	b.WriteString("upsert_plan: for ≥2 steps or probe→decide→execute, submit a full snapshot; empty tasks clears the plan. Mark a step running before work and done/failed as soon as that step finishes.\n")
-	if opts.EnableSSH {
+	if opts.Ask {
+		b.WriteString("Ask mode is read-only. You cannot execute commands, write or modify files, or change plans. Do not claim that you can execute commands or write files.\n")
+	} else {
+		b.WriteString("upsert_plan: for ≥2 steps or probe→decide→execute, submit a full snapshot; empty tasks clears the plan. Mark a step running before work and done/failed as soon as that step finishes.\n")
+	}
+	if opts.EnableSSH && !opts.Ask {
 		b.WriteString("run_ssh_command: user approval required; one short command per call (preferably ≤300 characters, single-line JSON string); prefer read-only probes; call out risk before destructive commands. The user may approve running it inside the terminal instead — then it runs visibly in the PTY and you get no captured output.\n")
+	}
+	if opts.EnableSSH {
 		b.WriteString("read_terminal: no approval needed; returns the bound terminal's current screen text plus optional scrollback_lines of history (max 2000). Use it to inspect terminal output instead of guessing.\n")
 	}
-	if opts.EnableFS {
+	if opts.EnableFS && opts.Ask {
+		b.WriteString("read_local_file / list_local_directory: stay in the allowlisted directories; each call needs chat approval. You cannot write files.\n")
+	} else if opts.EnableFS {
 		b.WriteString("read_local_file / write_local_file / list_local_directory: stay in the allowlisted directories; each call needs chat approval; writes overwrite — state intent first.\n")
 	}
 	if opts.EnableWebSearch {
@@ -156,6 +170,10 @@ func appendAllowDirsSection(b *strings.Builder, opts PromptOptions) {
 }
 
 func appendCurrentSessionSection(b *strings.Builder, opts PromptOptions) {
+	if opts.Ask {
+		appendAskSessionSection(b, opts)
+		return
+	}
 	if opts.Serial != nil {
 		b.WriteString(`
 
@@ -183,24 +201,55 @@ No session bound. Do not call run_ssh_command. Do not assume hosts from earlier 
 protocol=ssh. Connected; run_ssh_command is available (user approval required). Operations questions default to this host. This connection is authoritative — do not assume commands still run on hosts mentioned only in chat history.
 `)
 	fmt.Fprintf(b, "- Connection: %s@%s:%d\n", opts.SSH.User, opts.SSH.Host, opts.SSH.Port)
+	appendRemoteInfo(b, opts)
+}
 
-	remote := opts.Remote
-	if remote != nil && remote.Ready && remote.HasContent() {
-		b.WriteString("\n## Remote system info\n")
-		if remote.Hostname != "" {
-			fmt.Fprintf(b, "- Hostname: %s\n", remote.Hostname)
+// appendAskSessionSection describes the bound session without offering
+// command execution or file writes.
+func appendAskSessionSection(b *strings.Builder, opts PromptOptions) {
+	b.WriteString(`
+
+## Current session
+Ask mode is read-only. You cannot execute commands or write files. Do not claim that you can.
+`)
+	if opts.Serial != nil {
+		b.WriteString("protocol=serial. Bound to a local serial port. There is no remote command execution. read_terminal can read the bound terminal's screen text when a terminal is available.\n")
+		if d := strings.TrimSpace(opts.Serial.Device); d != "" {
+			fmt.Fprintf(b, "- Device: %s\n", d)
 		}
-		if osLine := formatRemoteOS(remote.OSPretty, remote.OSID, remote.OSVersion); osLine != "" {
-			fmt.Fprintf(b, "- OS: %s\n", osLine)
+		if opts.Serial.BaudRate > 0 {
+			fmt.Fprintf(b, "- Baud rate: %d\n", opts.Serial.BaudRate)
 		}
-		if remote.Kernel != "" {
-			fmt.Fprintf(b, "- Kernel: %s\n", remote.Kernel)
-		}
-		if remote.Arch != "" {
-			fmt.Fprintf(b, "- Arch: %s\n", remote.Arch)
-		}
-		fmt.Fprintf(b, "\nOne-shot probe of %s; confirm anything not listed here.", opts.SSH.Host)
+		return
 	}
+	if !isValidSSHContext(opts.SSH) || !opts.EnableSSH {
+		b.WriteString("No session bound. Do not assume hosts from earlier chat are reachable.\n")
+		return
+	}
+	b.WriteString("protocol=ssh. A host is connected. You cannot run commands on it in Ask mode. read_terminal can read the bound terminal's screen text when a terminal is available.\n")
+	fmt.Fprintf(b, "- Connection: %s@%s:%d\n", opts.SSH.User, opts.SSH.Host, opts.SSH.Port)
+	appendRemoteInfo(b, opts)
+}
+
+func appendRemoteInfo(b *strings.Builder, opts PromptOptions) {
+	remote := opts.Remote
+	if opts.SSH == nil || remote == nil || !remote.Ready || !remote.HasContent() {
+		return
+	}
+	b.WriteString("\n## Remote system info\n")
+	if remote.Hostname != "" {
+		fmt.Fprintf(b, "- Hostname: %s\n", remote.Hostname)
+	}
+	if osLine := formatRemoteOS(remote.OSPretty, remote.OSID, remote.OSVersion); osLine != "" {
+		fmt.Fprintf(b, "- OS: %s\n", osLine)
+	}
+	if remote.Kernel != "" {
+		fmt.Fprintf(b, "- Kernel: %s\n", remote.Kernel)
+	}
+	if remote.Arch != "" {
+		fmt.Fprintf(b, "- Arch: %s\n", remote.Arch)
+	}
+	fmt.Fprintf(b, "\nOne-shot probe of %s; confirm anything not listed here.", opts.SSH.Host)
 }
 
 func formatRemoteOS(pretty, id, version string) string {
@@ -216,7 +265,7 @@ func formatRemoteOS(pretty, id, version string) string {
 	}
 }
 
-func appendCurrentPlanSection(b *strings.Builder, planJSON string) {
+func appendCurrentPlanSection(b *strings.Builder, planJSON string, ask bool) {
 	planJSON = strings.TrimSpace(planJSON)
 	if planJSON == "" {
 		return
@@ -226,7 +275,11 @@ func appendCurrentPlanSection(b *strings.Builder, planJSON string) {
 		return
 	}
 	b.WriteString("\n\n## Current plan\n")
-	b.WriteString("Authoritative plan snapshot (this section wins over chat history). Change it only with upsert_plan. If the user's message is unrelated to operations, do not continue this plan.\n")
+	if ask {
+		b.WriteString("Authoritative plan snapshot (read-only). Ask mode cannot change this plan, execute commands, or write files. Do not claim that you can.\n")
+	} else {
+		b.WriteString("Authoritative plan snapshot (this section wins over chat history). Change it only with upsert_plan. If the user's message is unrelated to operations, do not continue this plan.\n")
+	}
 	fmt.Fprintf(b, "- Title: %s\n", snap.Title)
 	b.WriteString("- Tasks:\n")
 	for _, t := range snap.Tasks {

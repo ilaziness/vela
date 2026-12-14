@@ -97,6 +97,7 @@ func (c *Controller) AgentToggle(w *gui.Window) {
 	st := gui.State[State](w)
 	st.AgentOpen = !st.AgentOpen
 	if st.AgentOpen {
+		c.restoreAgentMode(st)
 		c.AgentEnsureLoaded(w)
 	}
 }
@@ -106,6 +107,7 @@ func (c *Controller) AgentOpenPanel(w *gui.Window) {
 	st := gui.State[State](w)
 	if !st.AgentOpen {
 		st.AgentOpen = true
+		c.restoreAgentMode(st)
 	}
 	c.AgentEnsureLoaded(w)
 }
@@ -322,7 +324,9 @@ func (c *Controller) agentSendUnlocked(text string, atts []agentmodel.Attachment
 		return
 	}
 	sshCtx := c.agentBind(st)
+	mode := ai.NormalizeMode(st.AgentMode)
 	chat.AppendUser(text, atts)
+	st.AgentModeMenuOpen = false
 	chat.BeginRun("")
 	dataDir := c.userDataDir()
 	reqAtts := chatAttachmentsFromUI(atts)
@@ -332,6 +336,7 @@ func (c *Controller) agentSendUnlocked(text string, atts []agentmodel.Attachment
 			NewMessage:  text,
 			Attachments: reqAtts,
 			SSHContext:  sshCtx,
+			Mode:        mode,
 		})
 		cancelled := errors.Is(err, agent.ErrGenerationStopped)
 		// Only pasted DataURLs need a post-send Path swap; picker paths are final.
@@ -395,8 +400,15 @@ func (c *Controller) AgentRespondApproval(approvalID string, approved bool, reas
 	if chat == nil || approvalID == "" || svc == nil {
 		return
 	}
+	// Ask keeps historical Agent-only cards read-only: approve is a no-op.
+	if approved {
+		if ap := chat.Approval(approvalID); ap != nil && ai.IsAskMode(st.AgentMode) && !ai.AskAllowsTool(ap.ToolName) {
+			return
+		}
+	}
 	respond := func(*gui.Window) {
 		sshCtx := c.agentBind(gui.State[State](w))
+		mode := ai.NormalizeMode(gui.State[State](w).AgentMode)
 		go func() {
 			if err := svc.RespondToolApproval(&agent.ToolApprovalRequest{
 				SessionID:  chat.SessionID,
@@ -404,6 +416,7 @@ func (c *Controller) AgentRespondApproval(approvalID string, approved bool, reas
 				Approved:   approved,
 				Reason:     reason,
 				SSHContext: sshCtx,
+				Mode:       mode,
 			}); err != nil {
 				c.logger.Warn("agent approval respond", zap.Error(err))
 			}
@@ -427,6 +440,7 @@ func (c *Controller) AgentRespondApproval(approvalID string, approved bool, reas
 				}
 				// Live runs already stream into a running bubble; cold
 				// resume (approval answered after reload) starts one now.
+				st.AgentModeMenuOpen = false
 				st.AgentChat.BeginRun("")
 			}
 		})
@@ -459,6 +473,10 @@ func (c *Controller) AgentRunCommandInTerminal(approvalID string) {
 	}
 	ap := chat.Approval(approvalID)
 	if ap == nil || ap.ToolName != "run_ssh_command" {
+		return
+	}
+	// Ask mode: historical SSH cards stay read-only.
+	if ai.IsAskMode(st.AgentMode) {
 		return
 	}
 	var in struct {
@@ -500,11 +518,13 @@ func (c *Controller) AgentRunCommandInTerminal(approvalID string) {
 		if toolCallID != "" {
 			chat.SetToolStatus(toolCallID, agentmodel.ToolRunning)
 		}
+		st.AgentModeMenuOpen = false
 		chat.BeginRun("")
 	})
 
 	tm.SendInput([]byte(cmd+"\r"), term.InputKey)
 
+	mode := ai.NormalizeMode(st.AgentMode)
 	go func() {
 		if err := svc.RespondToolApproval(&agent.ToolApprovalRequest{
 			SessionID:  chat.SessionID,
@@ -512,6 +532,7 @@ func (c *Controller) AgentRunCommandInTerminal(approvalID string) {
 			Approved:   true,
 			Terminal:   true,
 			SSHContext: sshCtx,
+			Mode:       mode,
 		}); err != nil {
 			c.logger.Warn("agent terminal approval respond", zap.Error(err))
 		}

@@ -12,6 +12,7 @@ import (
 	"github.com/go-gui-org/go-gui/gui"
 	"github.com/go-gui-org/go-gui/gui/highlight"
 
+	"github.com/ilaziness/vela/internal/ai"
 	"github.com/ilaziness/vela/internal/i18n"
 	"github.com/ilaziness/vela/ui/agent/model"
 	"github.com/ilaziness/vela/ui/app"
@@ -60,6 +61,13 @@ func Panel(w *gui.Window, ctrl *app.Controller) gui.View {
 	layers := []gui.View{main}
 	if st.AgentHistoryOpen {
 		layers = append(layers, historyOverlay(w, ctrl, st))
+	}
+	// Outside-click dismiss for the mode menu: a FillFill catcher above
+	// the session content. The float menu sits in its own Z layer (20),
+	// so items stay clickable; the trigger is under this overlay, so a
+	// press there closes without toggling mode.
+	if st.AgentModeMenuOpen {
+		layers = append(layers, modeMenuDismissOverlay())
 	}
 	// Unconditional for the same reason as the transcript's Stack: the
 	// history overlay adds a layer, and an ID-bearing ancestor appearing
@@ -853,7 +861,30 @@ func approvalCard(w *gui.Window, ctrl *app.Controller, ap *model.Approval) gui.V
 // approvalButtons renders approve / run-in-terminal / deny for one pending
 // approval. The terminal button only applies to run_ssh_command and only
 // when the assistant-bound tab has a live terminal pane to type into.
+// In Ask mode, Agent-only tools (write / SSH / plan / MCP) are shown
+// read-only: no approve or run-in-terminal; Deny remains so the hold can
+// be cleared without switching modes.
 func approvalButtons(w *gui.Window, ctrl *app.Controller, ap *model.Approval) []gui.View {
+	st := gui.State[app.State](w)
+	askLocked := st != nil && ai.IsAskMode(st.AgentMode) && !ai.AskAllowsTool(ap.ToolName)
+	if askLocked {
+		return []gui.View{
+			gui.Text(gui.TextCfg{
+				Text:      i18n.T("ai.mode.approval_ask_readonly"),
+				TextStyle: gui.CurrentTheme().TextStyleLabel,
+				Sizing:    gui.FillFit,
+			}),
+			gui.Button(gui.ButtonCfg{
+				ID:      "agent-deny-" + ap.ID,
+				Label:   i18n.T("ai.chat.deny"),
+				Variant: gui.ButtonGhost,
+				OnClick: func(ctx gui.EventCtx) {
+					ctx.Consume()
+					ctrl.AgentRespondApproval(ap.ID, false, "")
+				},
+			}),
+		}
+	}
 	btns := []gui.View{
 		gui.Button(gui.ButtonCfg{
 			ID:      "agent-approve-" + ap.ID,
@@ -865,7 +896,7 @@ func approvalButtons(w *gui.Window, ctrl *app.Controller, ap *model.Approval) []
 			},
 		}),
 	}
-	if ap.ToolName == "run_ssh_command" && ctrl.AgentTerminalAvailable(gui.State[app.State](w)) {
+	if ap.ToolName == "run_ssh_command" && ctrl.AgentTerminalAvailable(st) {
 		btns = append(btns, gui.Button(gui.ButtonCfg{
 			ID:      "agent-runterm-" + ap.ID,
 			Label:   i18n.T("ai.chat.run_in_terminal"),
@@ -931,6 +962,7 @@ func composer(w *gui.Window, ctrl *app.Controller, st *app.State, chat *model.Ch
 		},
 		OnClick: func(ctx gui.EventCtx) {
 			ctx.Consume()
+			closeAgentModeMenu(ctx.Window)
 			s := gui.State[app.State](ctx.Window)
 			if running {
 				ctrl.AgentStop()
@@ -959,6 +991,7 @@ func composer(w *gui.Window, ctrl *app.Controller, st *app.State, chat *model.Ch
 		Disabled: !svcReady || running,
 		OnClick: func(ctx gui.EventCtx) {
 			ctx.Consume()
+			closeAgentModeMenu(ctx.Window)
 			ctrl.AgentPickAttachments(ctx.Window)
 		},
 	})
@@ -975,6 +1008,7 @@ func composer(w *gui.Window, ctrl *app.Controller, st *app.State, chat *model.Ch
 			VAlign: gui.VAlignMiddle,
 			Content: []gui.View{
 				attachBtn,
+				modeSwitch(ctrl, st, !svcReady || running),
 				gui.Row(layout.Flush(gui.ContainerCfg{Sizing: gui.FillFit})),
 				action,
 			},

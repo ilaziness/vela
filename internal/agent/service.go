@@ -90,6 +90,8 @@ type ChatRequest struct {
 	NewMessage  string           `json:"new_message"`
 	Attachments []ChatAttachment `json:"attachments,omitempty"`
 	SSHContext  *SSHContext      `json:"ssh_context,omitempty"`
+	// Mode is "ask" or "agent" for this turn. Empty or unknown means ask.
+	Mode string `json:"mode,omitempty"`
 }
 
 type ChatResponse struct {
@@ -105,6 +107,11 @@ type ToolApprovalRequest struct {
 	// (PTY input) instead of the exec channel; echo annotations are skipped.
 	Terminal   bool        `json:"terminal,omitempty"`
 	SSHContext *SSHContext `json:"ssh_context,omitempty"`
+	// Mode is the UI mode at approval time. Live runs ignore it (tools were
+	// fixed at send). Cold resume uses this value; turn mode is not yet
+	// persisted, so UI keeps Agent-only approve gated while Ask is on.
+	// Empty or unknown means ask.
+	Mode string `json:"mode,omitempty"`
 }
 
 type approvalDecision struct {
@@ -697,9 +704,11 @@ func (s *Service) Chat(req *ChatRequest) (*ChatResponse, error) {
 			EnableWebSearch: enableWebSearch,
 			PlanJSON:        planJSON,
 			UILanguage:      i18n.Language(),
+			Ask:             ai.IsAskMode(req.Mode),
 		}),
 		EnableSSH: enableSSH,
 		LinkID:    linkID,
+		Mode:      ai.NormalizeMode(req.Mode),
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -1285,7 +1294,7 @@ func (s *Service) RespondToolApproval(req *ToolApprovalRequest) error {
 			return usererr.Coded("ai.approval_resolved", "This approval was already resolved")
 		}
 	}
-	return s.coldRespondToolApproval(sessionID, approvalID, req.Approved, req.Reason, req.Terminal, req.SSHContext)
+	return s.coldRespondToolApproval(sessionID, approvalID, req.Approved, req.Reason, req.Terminal, req.SSHContext, req.Mode)
 }
 
 // StopGeneration cancels the active agent run for a session.
@@ -1491,7 +1500,7 @@ func (s *Service) waitApprovals(ctx context.Context, run *agentRun, pending []ai
 	return out, nil
 }
 
-func (s *Service) coldRespondToolApproval(sessionID, approvalID string, approved bool, reason string, terminal bool, sshCtx *SSHContext) error {
+func (s *Service) coldRespondToolApproval(sessionID, approvalID string, approved bool, reason string, terminal bool, sshCtx *SSHContext, mode string) error {
 	s.runsMu.Lock()
 	if s.coldApprovals[sessionID] == nil {
 		s.coldApprovals[sessionID] = make(map[string]approvalDecision)
@@ -1542,7 +1551,7 @@ func (s *Service) coldRespondToolApproval(sessionID, approvalID string, approved
 	if len(claimIDs) == 0 {
 		return usererr.Coded("ai.interrupt_rows_missing", "Interrupted turn data is missing; cannot resume")
 	}
-	return s.runColdResume(sessionID, messages, resumeParts, claimIDs, decisions, sshCtx)
+	return s.runColdResume(sessionID, messages, resumeParts, claimIDs, decisions, sshCtx, mode)
 }
 
 // trailingTurnMessageIDs returns sealed model/tool ids after the last user message (interrupted turn).
@@ -1565,7 +1574,7 @@ func trailingTurnMessageIDs(rows []*database.AIMessage) []string {
 	return ids
 }
 
-func (s *Service) runColdResume(sessionID string, messages []ai.ChatMessage, resumeParts []*genkitAI.Part, claimIDs []string, decisions []ai.ApprovalDecision, sshCtx *SSHContext) error {
+func (s *Service) runColdResume(sessionID string, messages []ai.ChatMessage, resumeParts []*genkitAI.Part, claimIDs []string, decisions []ai.ApprovalDecision, sshCtx *SSHContext, mode string) error {
 	cfg, err := s.GetConfig()
 	if err != nil {
 		return err
@@ -1686,10 +1695,12 @@ func (s *Service) runColdResume(sessionID string, messages []ai.ChatMessage, res
 			EnableWebSearch: enableWebSearch,
 			PlanJSON:        planJSON,
 			UILanguage:      i18n.Language(),
+			Ask:             ai.IsAskMode(mode),
 		}),
 		EnableSSH:   enableSSH,
 		LinkID:      linkID,
 		ResumeParts: resumeParts,
+		Mode:        ai.NormalizeMode(mode),
 	}
 
 	aiResp, runErr := eng.Run(ctx, aiReq, rd, func(ev ai.StreamEvent) error {
