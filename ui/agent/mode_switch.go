@@ -71,10 +71,11 @@ func modeSwitch(ctrl *app.Controller, st *app.State, disabled bool) gui.View {
 	return gui.Row(layout.Flush(gui.ContainerCfg{
 		ID:       "agent-mode-switch",
 		Sizing:   gui.FitFit,
-		MinWidth: 40,
+		MinWidth: 34, // trigger floor 32 + leading pad 2
 		VAlign:   gui.VAlignMiddle,
-		Padding:  gui.NewPadding(0, 0, 0, 8),
-		Content:  content,
+		// 2px keeps a hairline gap after the compact attach button.
+		Padding: gui.NewPadding(0, 0, 0, 2),
+		Content: content,
 	}))
 }
 

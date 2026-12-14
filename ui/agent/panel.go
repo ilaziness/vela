@@ -979,6 +979,7 @@ func composer(w *gui.Window, ctrl *app.Controller, st *app.State, chat *model.Ch
 		},
 	})
 
+	// Theme ghost inset is ~12px L/R — too wide for a lone paperclip.
 	attachBtn := layout.IconTipButton(layout.IconTipButtonCfg{
 		ID: "agent-attach",
 		IconView: icons.PaperclipIcon(icons.PaperclipIconCfg{
@@ -988,6 +989,7 @@ func composer(w *gui.Window, ctrl *app.Controller, st *app.State, chat *model.Ch
 		Tip:      i18n.T("ai.attach.add"),
 		Th:       th,
 		Variant:  gui.ButtonGhost,
+		Padding:  gui.PadVH(4, 4),
 		Disabled: !svcReady || running,
 		OnClick: func(ctx gui.EventCtx) {
 			ctx.Consume()

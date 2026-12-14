@@ -44,6 +44,14 @@ func TestComposerModeSwitchGeometry(t *testing.T) {
 				t.Fatalf("trigger center %.1f not between attach %.1f and send %.1f",
 					centerX(trigger), centerX(attach), centerX(send))
 			}
+			// Compact attach (PadVH 4,4): theme ghost ~12px L/R made this ~38+.
+			if attach.Shape.Width > 28 {
+				t.Fatalf("attach too wide: w=%.1f, want compact ≤ 28", attach.Shape.Width)
+			}
+			gap := trigger.Shape.X - (attach.Shape.X + attach.Shape.Width)
+			if gap < 0 || gap > 4 {
+				t.Fatalf("attach→mode gap = %.1f, want 0..4", gap)
+			}
 			if trigger.Shape.Width < 24 {
 				t.Fatalf("trigger not clickable: w=%.1f", trigger.Shape.Width)
 			}
