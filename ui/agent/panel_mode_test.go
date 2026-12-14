@@ -16,6 +16,7 @@ import (
 	"github.com/ilaziness/vela/ui/agent/model"
 	"github.com/ilaziness/vela/ui/app"
 	keybindui "github.com/ilaziness/vela/ui/keybind"
+	"github.com/ilaziness/vela/ui/layout"
 )
 
 func TestComposerModeSwitchGeometry(t *testing.T) {
@@ -178,6 +179,78 @@ func TestComposerModeMenuOpenAndSelect(t *testing.T) {
 	}
 }
 
+func TestComposerModeMenuDismissOutside(t *testing.T) {
+	i18n.SetLanguage(i18n.LangEn)
+	st, ctrl, _ := readyComposer(t)
+	st.AgentMode = app.AgentModeAgent
+	win := renderComposer(t, st, ctrl, 420, 280, "agent-mode-dismiss.png")
+
+	if err := win.TestClick(mustResolve(t, win, "agent-mode-trigger")); err != nil {
+		t.Fatal(err)
+	}
+	if !st.AgentModeMenuOpen {
+		t.Fatal("menu did not open")
+	}
+	if len(win.ResolveID("agent-mode-menu-dismiss")) == 0 {
+		t.Fatal("dismiss overlay missing while menu open")
+	}
+
+	// Click the composer (outside menu/trigger): overlay catches it.
+	if err := win.TestClick(mustResolve(t, win, "agent-composer")); err != nil {
+		t.Fatal(err)
+	}
+	if st.AgentModeMenuOpen {
+		t.Fatal("outside click must close the mode menu")
+	}
+	if st.AgentMode != app.AgentModeAgent {
+		t.Fatalf("outside dismiss changed mode to %q", st.AgentMode)
+	}
+	if len(win.ResolveID("agent-mode-menu")) != 0 {
+		t.Fatal("mode menu still in the tree after dismiss")
+	}
+}
+
+func TestComposerModeSwitchNormalizesDisplay(t *testing.T) {
+	i18n.SetLanguage(i18n.LangEn)
+	cases := []struct {
+		name  string
+		raw   string
+		label string
+		agent bool
+	}{
+		{name: "AGENT", raw: "AGENT", label: i18n.T("ai.mode.agent"), agent: true},
+		{name: "empty", raw: "", label: i18n.T("ai.mode.ask"), agent: false},
+		{name: "nope", raw: "nope", label: i18n.T("ai.mode.ask"), agent: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			st, ctrl, _ := readyComposer(t)
+			st.AgentMode = tc.raw
+			win := renderComposer(t, st, ctrl, 420, 280, "agent-mode-norm.png")
+			root := win.TestRender(nil)
+			trigger := mustFindByLeaf(t, win, root, "agent-mode-trigger")
+			if got := triggerText(t, trigger); got != tc.label {
+				t.Fatalf("trigger label = %q, want %q (raw %q)", got, tc.label, tc.raw)
+			}
+
+			if err := win.TestClick(mustResolve(t, win, "agent-mode-trigger")); err != nil {
+				t.Fatal(err)
+			}
+			root = win.TestRender(nil)
+			agentBtn := mustFindByLeaf(t, win, root, "agent-mode-agent")
+			askBtn := mustFindByLeaf(t, win, root, "agent-mode-ask")
+			if agentBtn.Shape.A11YState.Has(gui.AccessStateSelected) != tc.agent {
+				t.Fatalf("agent selected = %v, want %v (raw %q)",
+					agentBtn.Shape.A11YState.Has(gui.AccessStateSelected), tc.agent, tc.raw)
+			}
+			if askBtn.Shape.A11YState.Has(gui.AccessStateSelected) == tc.agent {
+				t.Fatalf("ask selected = %v, want %v (raw %q)",
+					askBtn.Shape.A11YState.Has(gui.AccessStateSelected), !tc.agent, tc.raw)
+			}
+		})
+	}
+}
+
 func TestComposerModeShortcutFocusGate(t *testing.T) {
 	i18n.SetLanguage(i18n.LangEn)
 	st, ctrl, _ := readyComposer(t)
@@ -254,7 +327,7 @@ func renderComposer(t *testing.T, st *app.State, ctrl *app.Controller, width, he
 			ctrl.SetWindow(w)
 			w.SetView(func(w *gui.Window) gui.View {
 				s := gui.State[app.State](w)
-				return gui.Column(gui.ContainerCfg{
+				body := gui.Column(gui.ContainerCfg{
 					Sizing: gui.FillFit,
 					Content: []gui.View{
 						composer(w, ctrl, s, s.AgentChat),
@@ -265,6 +338,17 @@ func renderComposer(t *testing.T, st *app.State, ctrl *app.Controller, width, he
 						}),
 					},
 				})
+				// Mirror Panel: stack the dismiss catcher above the
+				// composer so outside clicks close the mode menu.
+				layers := []gui.View{body}
+				if s != nil && s.AgentModeMenuOpen {
+					layers = append(layers, modeMenuDismissOverlay())
+				}
+				return gui.Stack(layout.Flush(gui.ContainerCfg{
+					ID:      "agent-composer-test-stack",
+					Sizing:  gui.FillFill,
+					Content: layers,
+				}))
 			})
 		},
 	})

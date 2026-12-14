@@ -3,6 +3,7 @@ package agent
 import (
 	"github.com/go-gui-org/go-gui/gui"
 
+	"github.com/ilaziness/vela/internal/ai"
 	"github.com/ilaziness/vela/internal/i18n"
 	"github.com/ilaziness/vela/ui/app"
 	"github.com/ilaziness/vela/ui/layout"
@@ -14,15 +15,19 @@ import (
 // spacer absorbs leftover space so the send button stays on the right.
 // The dropdown lists Ask and Agent.
 //
+// Display and selection follow ai.NormalizeMode: only normalized agent
+// shows as Agent; empty, ask, and unknown all show as Ask.
+//
 // This view only reads AgentModeMenuOpen. Closing the menu while a run
 // starts belongs at the BeginRun call sites in ui/app, not here.
+// Outside-click dismiss is a FillFill overlay (modeMenuDismissOverlay)
+// stacked by the panel / test host above the session content.
 func modeSwitch(ctrl *app.Controller, st *app.State, disabled bool) gui.View {
-	mode := app.AgentModeAsk
+	raw := ""
 	if st != nil {
-		if st.AgentMode == app.AgentModeAgent {
-			mode = app.AgentModeAgent
-		}
+		raw = st.AgentMode
 	}
+	mode := ai.NormalizeMode(raw)
 	label := i18n.T("ai.mode.ask")
 	if mode == app.AgentModeAgent {
 		label = i18n.T("ai.mode.agent")
@@ -122,6 +127,23 @@ func modeMenuItem(ctrl *app.Controller, id, label, mode string, selected bool) g
 			ctrl.AgentSetMode(ctx.Window, mode)
 		},
 	})
+}
+
+// modeMenuDismissOverlay is a full-size transparent click catcher for
+// outside-click dismiss. Hosts stack it above session content while the
+// menu is open; the float menu (Z=20) stays above this layer so items
+// remain clickable. A press here closes the menu and does not change
+// AgentMode.
+func modeMenuDismissOverlay() gui.View {
+	return gui.Column(layout.Flush(gui.ContainerCfg{
+		ID:     "agent-mode-menu-dismiss",
+		Sizing: gui.FillFill,
+		Color:  gui.ColorTransparent,
+		OnClick: func(ctx gui.EventCtx) {
+			ctx.Consume()
+			closeAgentModeMenu(ctx.Window)
+		},
+	}))
 }
 
 func closeAgentModeMenu(w *gui.Window) {

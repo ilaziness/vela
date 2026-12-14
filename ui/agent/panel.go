@@ -61,6 +61,13 @@ func Panel(w *gui.Window, ctrl *app.Controller) gui.View {
 	if st.AgentHistoryOpen {
 		layers = append(layers, historyOverlay(w, ctrl, st))
 	}
+	// Outside-click dismiss for the mode menu: a FillFill catcher above
+	// the session content. The float menu sits in its own Z layer (20),
+	// so items stay clickable; the trigger is under this overlay, so a
+	// press there closes without toggling mode.
+	if st.AgentModeMenuOpen {
+		layers = append(layers, modeMenuDismissOverlay())
+	}
 	// Unconditional for the same reason as the transcript's Stack: the
 	// history overlay adds a layer, and an ID-bearing ancestor appearing
 	// mid-run would re-key every scroll offset below it.
