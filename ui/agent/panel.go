@@ -888,6 +888,58 @@ func approvalButtons(w *gui.Window, ctrl *app.Controller, ap *model.Approval) []
 	return btns
 }
 
+// modeSwitch is the Ask/Agent pair on the composer action row, after
+// attach and before send. Clicks do not take focus (FocusDisabled).
+// A narrow row shrinks the pair down to MinWidth and clips the labels;
+// both options stay clickable.
+func modeSwitch(ctrl *app.Controller, st *app.State, disabled bool) gui.View {
+	mode := app.AgentModeAgent
+	if st != nil && st.AgentMode == app.AgentModeAsk {
+		mode = app.AgentModeAsk
+	}
+	return gui.Row(layout.Flush(gui.ContainerCfg{
+		ID:           "agent-mode-switch",
+		Sizing:       gui.FillFit,
+		MinWidth:     76,
+		MaxWidth:     168,
+		Clip:         true,
+		ClipContents: true,
+		VAlign:       gui.VAlignMiddle,
+		Padding:      gui.NewPadding(0, 0, 0, 8),
+		Spacing:      gui.SpacingTight,
+		Content: []gui.View{
+			modeButton(ctrl, "agent-mode-ask", i18n.T("ai.mode.ask"), app.AgentModeAsk, mode == app.AgentModeAsk, disabled),
+			modeButton(ctrl, "agent-mode-agent", i18n.T("ai.mode.agent"), app.AgentModeAgent, mode == app.AgentModeAgent, disabled),
+		},
+	}))
+}
+
+func modeButton(ctrl *app.Controller, id, label, mode string, selected, disabled bool) gui.View {
+	variant := gui.ButtonGhost
+	var a11y gui.AccessState
+	if selected {
+		variant = gui.ButtonPrimary
+		a11y = gui.AccessStateSelected
+	}
+	return gui.Button(gui.ButtonCfg{
+		ID:            id,
+		Label:         label,
+		Variant:       variant,
+		Sizing:        gui.FillFit,
+		MinWidth:      32,
+		Padding:       gui.NewPadding(4, 10, 4, 10),
+		FocusDisabled: true,
+		Disabled:      disabled,
+		A11YState:     a11y,
+		HAlign:        gui.Some(gui.HAlignCenter),
+		VAlign:        gui.Some(gui.VAlignMiddle),
+		OnClick: func(ctx gui.EventCtx) {
+			ctx.Consume()
+			ctrl.AgentSetMode(ctx.Window, mode)
+		},
+	})
+}
+
 // composer is the bottom input row: multiline draft + send/stop.
 func composer(w *gui.Window, ctrl *app.Controller, st *app.State, chat *model.Chat) gui.View {
 	th := gui.CurrentTheme()
@@ -975,6 +1027,7 @@ func composer(w *gui.Window, ctrl *app.Controller, st *app.State, chat *model.Ch
 			VAlign: gui.VAlignMiddle,
 			Content: []gui.View{
 				attachBtn,
+				modeSwitch(ctrl, st, !svcReady || running),
 				gui.Row(layout.Flush(gui.ContainerCfg{Sizing: gui.FillFit})),
 				action,
 			},

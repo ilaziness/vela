@@ -14,6 +14,8 @@ const (
 	TerminalToggleLog = "terminal.toggleLog"
 	PanelAI           = "panel.ai"
 	PanelQuickConnect = "panel.quickConnect"
+	// AIModeToggle switches Ask/Agent while the composer has focus.
+	AIModeToggle = "ai.mode.toggle"
 )
 
 const (
@@ -58,6 +60,9 @@ func builtin() []def {
 		{TerminalToggleLog, "CmdOrCtrl+Shift+Y", "keybinding.terminal.toggleLog", categoryTerminal},
 		{PanelAI, "CmdOrCtrl+Shift+J", "keybinding.panel.ai", categoryPanel},
 		{PanelQuickConnect, "CmdOrCtrl+B", "keybinding.panel.quickConnect", categoryPanel},
+		// CmdOrCtrl is Ctrl on Windows/Linux and Cmd on macOS. Shift keeps
+		// this off Ctrl+C / Ctrl+D / Ctrl+R.
+		{AIModeToggle, "CmdOrCtrl+Shift+M", "keybinding.ai.mode.toggle", categoryPanel},
 	}
 }
 

@@ -97,6 +97,7 @@ func (c *Controller) AgentToggle(w *gui.Window) {
 	st := gui.State[State](w)
 	st.AgentOpen = !st.AgentOpen
 	if st.AgentOpen {
+		c.restoreAgentMode(st)
 		c.AgentEnsureLoaded(w)
 	}
 }
@@ -106,6 +107,7 @@ func (c *Controller) AgentOpenPanel(w *gui.Window) {
 	st := gui.State[State](w)
 	if !st.AgentOpen {
 		st.AgentOpen = true
+		c.restoreAgentMode(st)
 	}
 	c.AgentEnsureLoaded(w)
 }
@@ -322,6 +324,7 @@ func (c *Controller) agentSendUnlocked(text string, atts []agentmodel.Attachment
 		return
 	}
 	sshCtx := c.agentBind(st)
+	mode := ai.NormalizeMode(st.AgentMode)
 	chat.AppendUser(text, atts)
 	chat.BeginRun("")
 	dataDir := c.userDataDir()
@@ -332,6 +335,7 @@ func (c *Controller) agentSendUnlocked(text string, atts []agentmodel.Attachment
 			NewMessage:  text,
 			Attachments: reqAtts,
 			SSHContext:  sshCtx,
+			Mode:        mode,
 		})
 		cancelled := errors.Is(err, agent.ErrGenerationStopped)
 		// Only pasted DataURLs need a post-send Path swap; picker paths are final.
@@ -397,6 +401,7 @@ func (c *Controller) AgentRespondApproval(approvalID string, approved bool, reas
 	}
 	respond := func(*gui.Window) {
 		sshCtx := c.agentBind(gui.State[State](w))
+		mode := ai.NormalizeMode(gui.State[State](w).AgentMode)
 		go func() {
 			if err := svc.RespondToolApproval(&agent.ToolApprovalRequest{
 				SessionID:  chat.SessionID,
@@ -404,6 +409,7 @@ func (c *Controller) AgentRespondApproval(approvalID string, approved bool, reas
 				Approved:   approved,
 				Reason:     reason,
 				SSHContext: sshCtx,
+				Mode:       mode,
 			}); err != nil {
 				c.logger.Warn("agent approval respond", zap.Error(err))
 			}
@@ -505,6 +511,7 @@ func (c *Controller) AgentRunCommandInTerminal(approvalID string) {
 
 	tm.SendInput([]byte(cmd+"\r"), term.InputKey)
 
+	mode := ai.NormalizeMode(st.AgentMode)
 	go func() {
 		if err := svc.RespondToolApproval(&agent.ToolApprovalRequest{
 			SessionID:  chat.SessionID,
@@ -512,6 +519,7 @@ func (c *Controller) AgentRunCommandInTerminal(approvalID string) {
 			Approved:   true,
 			Terminal:   true,
 			SSHContext: sshCtx,
+			Mode:       mode,
 		}); err != nil {
 			c.logger.Warn("agent terminal approval respond", zap.Error(err))
 		}

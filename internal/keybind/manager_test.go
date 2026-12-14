@@ -5,11 +5,14 @@ import "testing"
 func TestNewDefaults(t *testing.T) {
 	m := New(nil)
 	b := m.Bindings()
-	if len(b) != 6 {
-		t.Fatalf("bindings = %d, want 6", len(b))
+	if len(b) != 7 {
+		t.Fatalf("bindings = %d, want 7", len(b))
 	}
 	if b[PanelQuickConnect] != "CmdOrCtrl+B" {
 		t.Fatalf("panel.quickConnect = %q", b[PanelQuickConnect])
+	}
+	if b[AIModeToggle] != "CmdOrCtrl+Shift+M" {
+		t.Fatalf("ai.mode.toggle = %q", b[AIModeToggle])
 	}
 	for _, gone := range []string{"terminal.addToChat", "terminal.clear", "panel.bookmarkConnect", "panel.bookmarks", "panel.tools", "panel.settings", "panel.command"} {
 		if _, ok := b[gone]; ok {

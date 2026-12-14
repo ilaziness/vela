@@ -70,20 +70,24 @@ func (e *AIEngine) Run(ctx context.Context, req *AgentRequest, rd RunDeps, onEve
 		}
 	}
 
-	activeTools, builtinNames, mcpNames := collectActiveTools(tools, deps, snap)
+	mode := NormalizeMode(req.Mode)
+	activeTools, builtinNames, mcpNames := collectActiveTools(tools, deps, snap, mode)
 	skillNames := make([]string, 0, len(snap.Skills))
-	for _, s := range snap.Skills {
-		skillNames = append(skillNames, s.Name)
+	if !IsAskMode(mode) {
+		for _, s := range snap.Skills {
+			skillNames = append(skillNames, s.Name)
+		}
 	}
 	e.logger.Debug("ai run tools for genkit",
+		zap.String("mode", mode),
 		zap.Strings("builtin", builtinNames),
 		zap.Strings("mcp", mcpNames),
 		zap.Strings("skills", skillNames),
-		zap.Bool("use_skill_tool", len(skillNames) > 0),
+		zap.Bool("use_skill_tool", skillsMounted(mode, snap)),
 		zap.Int("withToolsCount", len(activeTools)),
 	)
 
-	mw, cleanupSkills, err := e.buildRunMiddleware(snap, userDataDir, promptLen, rd.OnCheckpoint)
+	mw, cleanupSkills, err := e.buildRunMiddleware(snap, userDataDir, promptLen, rd.OnCheckpoint, mode)
 	if err != nil {
 		return nil, err
 	}
@@ -238,7 +242,24 @@ func (e *AIEngine) Run(ctx context.Context, req *AgentRequest, rd RunDeps, onEve
 	}
 }
 
-func collectActiveTools(tools tool.Set, deps tool.Deps, snap CatalogSnapshot) (active []genkitAI.ToolRef, builtin, mcp []string) {
+func collectActiveTools(tools tool.Set, deps tool.Deps, snap CatalogSnapshot, mode string) (active []genkitAI.ToolRef, builtin, mcp []string) {
+	// Ask is a registry gate: read/search only. Write, SSH, plan, MCP,
+	// and Skills are not registered, so the model cannot call them.
+	if IsAskMode(mode) {
+		if deps.EnableScreen() {
+			active = append(active, tools.Terminal)
+			builtin = append(builtin, tool.ReadTerminal)
+		}
+		if deps.EnableFS() {
+			active = append(active, tools.Read, tools.List)
+			builtin = append(builtin, tool.ReadLocalFile, tool.ListLocalDirectory)
+		}
+		if deps.EnableWebSearch() {
+			active = append(active, tools.Search)
+			builtin = append(builtin, tool.WebSearch)
+		}
+		return active, builtin, mcp
+	}
 	builtin = []string{tool.UpsertPlan}
 	active = []genkitAI.ToolRef{tools.Plan}
 	if deps.EnableSSH() {
@@ -271,14 +292,20 @@ func (e *AIEngine) buildRunMiddleware(
 	userDataDir string,
 	promptLen int,
 	onCheckpoint func([]ChatMessage),
+	mode string,
 ) (mw []genkitAI.Middleware, cleanup func(), err error) {
 	allowed := []string{tool.UpsertPlan, tool.ReadTerminal, middleware.SkillToolName}
+	if IsAskMode(mode) {
+		// read_terminal stays approval-free. Write/plan/skill tools are
+		// not in the registry, so they cannot raise an approval card.
+		allowed = []string{tool.ReadTerminal}
+	}
 	mw = []genkitAI.Middleware{
 		toolStreamMiddleware{},
 		&middleware.ToolApproval{AllowedTools: allowed},
 	}
 
-	if len(snap.Skills) > 0 {
+	if skillsMounted(mode, snap) {
 		overlay, clean, oerr := ensureSkillsOverlay(userDataDir, snap.Skills)
 		if oerr != nil {
 			return nil, nil, oerr

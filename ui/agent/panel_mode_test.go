@@ -1,0 +1,236 @@
+package agent
+
+import (
+	"path/filepath"
+	"runtime"
+	"testing"
+
+	"github.com/go-gui-org/go-gui/gui"
+	"github.com/go-gui-org/go-gui/gui/backend/soft"
+	"go.uber.org/zap"
+
+	"github.com/ilaziness/vela/internal/agent"
+	"github.com/ilaziness/vela/internal/ai"
+	"github.com/ilaziness/vela/internal/config"
+	"github.com/ilaziness/vela/internal/i18n"
+	"github.com/ilaziness/vela/ui/agent/model"
+	"github.com/ilaziness/vela/ui/app"
+	keybindui "github.com/ilaziness/vela/ui/keybind"
+)
+
+func TestComposerModeSwitchGeometry(t *testing.T) {
+	i18n.SetLanguage(i18n.LangZhCN)
+	t.Cleanup(func() { i18n.SetLanguage(i18n.LangEn) })
+
+	for _, width := range []int{420, 220} {
+		t.Run(widthName(width), func(t *testing.T) {
+			st, ctrl := readyComposer(t)
+			win := renderComposer(t, st, ctrl, width, 240, "agent-mode-"+widthName(width)+".png")
+			root := win.TestRender(nil)
+			attach := mustFindByLeaf(t, win, root, "agent-attach")
+			mode := mustFindByLeaf(t, win, root, "agent-mode-switch")
+			ask := mustFindByLeaf(t, win, root, "agent-mode-ask")
+			agentBtn := mustFindByLeaf(t, win, root, "agent-mode-agent")
+			send := mustFindByLeaf(t, win, root, "agent-send")
+			actions := mustFindByLeaf(t, win, root, "agent-composer-actions")
+
+			t.Logf("width=%d attach x=%.1f cx=%.1f mode x=%.1f cx=%.1f w=%.1f ask w=%.1f agent w=%.1f send x=%.1f cx=%.1f actions h=%.1f attach h=%.1f",
+				width,
+				attach.Shape.X, centerX(attach),
+				mode.Shape.X, centerX(mode), mode.Shape.Width,
+				ask.Shape.Width, agentBtn.Shape.Width,
+				send.Shape.X, centerX(send),
+				actions.Shape.Height, attach.Shape.Height)
+
+			if !(centerX(mode) > centerX(attach) && centerX(mode) < centerX(send)) {
+				t.Fatalf("mode center %.1f not between attach %.1f and send %.1f",
+					centerX(mode), centerX(attach), centerX(send))
+			}
+			if ask.Shape.Width < 24 || agentBtn.Shape.Width < 24 {
+				t.Fatalf("mode options not clickable: ask=%.1f agent=%.1f", ask.Shape.Width, agentBtn.Shape.Width)
+			}
+			if send.Shape.X+send.Shape.Width > float32(width)+1 || attach.Shape.X < 0 {
+				t.Fatalf("attach or send outside the row: attach x=%.1f send right=%.1f width=%d",
+					attach.Shape.X, send.Shape.X+send.Shape.Width, width)
+			}
+			// One action row: height stays within a line of the attach button.
+			if actions.Shape.Height > attach.Shape.Height+8 {
+				t.Fatalf("action row wrapped: actions h=%.1f attach h=%.1f", actions.Shape.Height, attach.Shape.Height)
+			}
+			if abs32(centerY(mode)-centerY(attach)) > 4 || abs32(centerY(mode)-centerY(send)) > 4 {
+				t.Fatalf("mode not vertically aligned: mode cy=%.1f attach cy=%.1f send cy=%.1f",
+					centerY(mode), centerY(attach), centerY(send))
+			}
+			if !agentBtn.Shape.A11YState.Has(gui.AccessStateSelected) {
+				t.Fatal("default selection should be Agent")
+			}
+			if ask.Shape.A11YState.Has(gui.AccessStateSelected) {
+				t.Fatal("Ask should not be selected by default")
+			}
+		})
+	}
+}
+
+func TestComposerModeClickKeepsDraftAndFocus(t *testing.T) {
+	i18n.SetLanguage(i18n.LangEn)
+	st, ctrl := readyComposer(t)
+	st.AgentDraft = "keep me"
+	st.AgentAttachments = []model.Attachment{{Filename: "a.txt", Path: "a.txt"}}
+	st.AgentChat.AppendUser("hello", nil)
+	win := renderComposer(t, st, ctrl, 420, 240, "agent-mode-click.png")
+
+	composerID := mustResolve(t, win, "agent-composer")
+	if err := win.TestFocus(composerID); err != nil {
+		t.Fatal(err)
+	}
+	askID := mustResolve(t, win, "agent-mode-ask")
+	if err := win.TestClick(askID); err != nil {
+		t.Fatal(err)
+	}
+	if st.AgentMode != app.AgentModeAsk {
+		t.Fatalf("mode = %q, want ask", st.AgentMode)
+	}
+	if st.AgentDraft != "keep me" || len(st.AgentAttachments) != 1 || len(st.AgentChat.Messages) != 1 {
+		t.Fatalf("click cleared composer state: draft=%q atts=%d msgs=%d",
+			st.AgentDraft, len(st.AgentAttachments), len(st.AgentChat.Messages))
+	}
+	if win.FocusID() != composerID {
+		t.Fatalf("focus = %q, want %q", win.FocusID(), composerID)
+	}
+	root := win.TestRender(nil)
+	ask := mustFindByLeaf(t, win, root, "agent-mode-ask")
+	agentBtn := mustFindByLeaf(t, win, root, "agent-mode-agent")
+	if !ask.Shape.A11YState.Has(gui.AccessStateSelected) || agentBtn.Shape.A11YState.Has(gui.AccessStateSelected) {
+		t.Fatal("Ask click did not move the selected state")
+	}
+
+	st.AgentChat.Running = true
+	_ = win.TestRender(nil)
+	// Disabled controls reject the click. The mode must stay put either way.
+	_ = win.TestClick(mustResolve(t, win, "agent-mode-agent"))
+	if st.AgentMode != app.AgentModeAsk {
+		t.Fatalf("mode changed while running: %q", st.AgentMode)
+	}
+}
+
+func TestComposerModeShortcutFocusGate(t *testing.T) {
+	i18n.SetLanguage(i18n.LangEn)
+	st, ctrl := readyComposer(t)
+	st.AgentOpen = true
+	win := renderComposer(t, st, ctrl, 420, 280, "agent-mode-key.png")
+	sc, ok := keybindui.ShortcutFor("CmdOrCtrl+Shift+M")
+	if !ok {
+		t.Fatal("shortcut parse failed")
+	}
+	if err := win.RegisterCommand(gui.Command{
+		ID:       "keybind:ai.mode.toggle",
+		Shortcut: sc,
+		Global:   true,
+		CanExecute: func(w *gui.Window) bool {
+			return ctrl.AgentModeShortcutActive(w)
+		},
+		Execute: func(_ *gui.Event, w *gui.Window) {
+			ctrl.AgentToggleMode(w)
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	mods := gui.ModCtrl | gui.ModShift
+	if runtime.GOOS == "darwin" {
+		mods = gui.ModSuper | gui.ModShift
+	}
+	if err := win.TestKey(mustResolve(t, win, "agent-composer"), gui.KeyM, mods); err != nil {
+		t.Fatal(err)
+	}
+	if st.AgentMode != app.AgentModeAsk {
+		t.Fatalf("composer shortcut mode = %q, want ask", st.AgentMode)
+	}
+
+	if err := win.TestKey(mustResolve(t, win, "focus-other"), gui.KeyM, mods); err != nil {
+		t.Fatal(err)
+	}
+	if st.AgentMode != app.AgentModeAsk {
+		t.Fatalf("shortcut outside the composer changed mode to %q", st.AgentMode)
+	}
+
+	st.AgentChat.Running = true
+	if err := win.TestKey(mustResolve(t, win, "agent-composer"), gui.KeyM, mods); err != nil {
+		t.Fatal(err)
+	}
+	if st.AgentMode != app.AgentModeAsk {
+		t.Fatalf("shortcut while running changed mode to %q", st.AgentMode)
+	}
+}
+
+func readyComposer(t *testing.T) (*app.State, *app.Controller) {
+	t.Helper()
+	store := &config.Store{Config: &config.Config{
+		General: config.GeneralConfig{UserDataDir: t.TempDir()},
+		AI:      ai.Config{Enabled: true, Provider: ai.ProviderOpenAI, Model: "gpt-4o"},
+	}}
+	svc := agent.New(agent.Deps{Store: store, Logger: zap.NewNop()})
+	ctrl := app.NewController(nil, nil, zap.NewNop())
+	ctrl.SetAgent(svc)
+	ctrl.SetBookmarkDial(app.BookmarkDialDeps{Store: store})
+	chat := model.NewChat("s1")
+	st := &app.State{AgentOpen: true, AgentChat: chat, AgentSessionID: "s1"}
+	return st, ctrl
+}
+
+func renderComposer(t *testing.T, st *app.State, ctrl *app.Controller, width, height int, pngName string) *gui.Window {
+	t.Helper()
+	win := gui.NewTestWindow(t, gui.WindowCfg{
+		Width:  width,
+		Height: height,
+		State:  st,
+		OnInit: func(w *gui.Window) {
+			ctrl.SetWindow(w)
+			w.SetView(func(w *gui.Window) gui.View {
+				s := gui.State[app.State](w)
+				return gui.Column(gui.ContainerCfg{
+					Sizing: gui.FillFit,
+					Content: []gui.View{
+						composer(w, ctrl, s, s.AgentChat),
+						gui.Button(gui.ButtonCfg{
+							ID:      "focus-other",
+							Label:   "other",
+							OnClick: func(gui.EventCtx) {},
+						}),
+					},
+				})
+			})
+		},
+	})
+	png := filepath.Join(t.TempDir(), pngName)
+	if err := soft.RenderToPNG(win, 2, png); err != nil {
+		t.Fatal(err)
+	}
+	return win
+}
+
+func mustResolve(t *testing.T, win *gui.Window, leaf string) string {
+	t.Helper()
+	ids := win.ResolveID(leaf)
+	if len(ids) == 0 {
+		t.Fatalf("ResolveID(%q) empty", leaf)
+	}
+	return ids[0]
+}
+
+func centerX(ly *gui.Layout) float32 { return ly.Shape.X + ly.Shape.Width/2 }
+func centerY(ly *gui.Layout) float32 { return ly.Shape.Y + ly.Shape.Height/2 }
+
+func abs32(v float32) float32 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+func widthName(w int) string {
+	if w < 300 {
+		return "narrow"
+	}
+	return "wide"
+}

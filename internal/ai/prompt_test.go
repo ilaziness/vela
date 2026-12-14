@@ -192,6 +192,54 @@ func TestFallbackSystemPromptCoversHardRules(t *testing.T) {
 	}
 }
 
+func TestBuildSystemPromptAskForbidsExecAndWrite(t *testing.T) {
+	got := BuildSystemPromptOpts(PromptOptions{
+		Ask:             true,
+		EnableSSH:       true,
+		EnableFS:        true,
+		EnableWebSearch: true,
+		AllowDirs:       []string{`D:\data`},
+		SSH:             &SSHPromptContext{Host: "h.example", Port: 22, User: "u"},
+		UILanguage:      "en",
+	})
+	for _, want := range []string{
+		"Read-only Ask mode",
+		"Do not claim that you can execute commands or write files",
+		"cannot execute commands",
+		"read_local_file",
+		"list_local_directory",
+		"web_search",
+		"read_terminal",
+		`D:\data`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("expected %q in ask prompt:\n%s", want, got)
+		}
+	}
+	for _, banned := range []string{
+		"run_ssh_command is available",
+		"write_local_file",
+		"upsert_plan",
+		"use_skill",
+	} {
+		if strings.Contains(got, banned) {
+			t.Fatalf("ask prompt must not contain %q:\n%s", banned, got)
+		}
+	}
+}
+
+func TestFallbackAskForbidsExecAndWrite(t *testing.T) {
+	got := fallbackSystemPrompt(PromptOptions{
+		Ask: true, EnableSSH: true, EnableFS: true, EnableWebSearch: true,
+	}, "en")
+	if !strings.Contains(got, "Do not claim that you can execute commands or write files") {
+		t.Fatalf("expected ask prohibition:\n%s", got)
+	}
+	if strings.Contains(got, "run_ssh_command") || strings.Contains(got, "write_local_file") || strings.Contains(got, "upsert_plan") {
+		t.Fatalf("ask fallback must not offer write or exec tools:\n%s", got)
+	}
+}
+
 func TestBuildSystemPromptSecurityBansSecrets(t *testing.T) {
 	got := BuildSystemPromptOpts(PromptOptions{UILanguage: "en"})
 	for _, want := range []string{

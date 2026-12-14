@@ -167,6 +167,10 @@ type State struct {
 	// AgentHistoryOpen shows the session-history sub-panel inside the
 	// assistant sidebar.
 	AgentHistoryOpen bool
+	// AgentMode is the assistant tool gate: "ask" or "agent".
+	// Empty means agent. It is app-wide (local_state ai.agent_mode),
+	// not per session, and switching it does not clear the draft.
+	AgentMode string
 	// AgentDraft is the composer text.
 	AgentDraft string
 	// AgentAttachments are files queued in the composer. Picker items use

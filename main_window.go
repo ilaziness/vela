@@ -156,7 +156,9 @@ func newMainWindow(rt *app.Runtime, d *windowDeps) *gui.Window {
 				w.Maximize()
 			}
 			frameless := rt.Store.Config.General.Frameless
-			gui.State[app.State](w).Frameless = frameless
+			st := gui.State[app.State](w)
+			st.Frameless = frameless
+			st.AgentMode = rt.Store.AgentMode()
 			rt.Ctrl.SyncIdleLock()
 			w.OnEvent = func(e *gui.Event, w *gui.Window) {
 				if e.Type == gui.EventResized {
