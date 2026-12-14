@@ -90,7 +90,7 @@ type ChatRequest struct {
 	NewMessage  string           `json:"new_message"`
 	Attachments []ChatAttachment `json:"attachments,omitempty"`
 	SSHContext  *SSHContext      `json:"ssh_context,omitempty"`
-	// Mode is "ask" or "agent" for this turn. Empty means agent.
+	// Mode is "ask" or "agent" for this turn. Empty or unknown means ask.
 	Mode string `json:"mode,omitempty"`
 }
 
@@ -109,7 +109,7 @@ type ToolApprovalRequest struct {
 	SSHContext *SSHContext `json:"ssh_context,omitempty"`
 	// Mode is the UI mode at approval time. Live runs ignore it (tools were
 	// fixed at send). A cold resume after restart uses this value.
-	// Empty means agent.
+	// Empty or unknown means ask.
 	Mode string `json:"mode,omitempty"`
 }
 

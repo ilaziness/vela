@@ -326,6 +326,7 @@ func (c *Controller) agentSendUnlocked(text string, atts []agentmodel.Attachment
 	sshCtx := c.agentBind(st)
 	mode := ai.NormalizeMode(st.AgentMode)
 	chat.AppendUser(text, atts)
+	st.AgentModeMenuOpen = false
 	chat.BeginRun("")
 	dataDir := c.userDataDir()
 	reqAtts := chatAttachmentsFromUI(atts)
@@ -433,6 +434,7 @@ func (c *Controller) AgentRespondApproval(approvalID string, approved bool, reas
 				}
 				// Live runs already stream into a running bubble; cold
 				// resume (approval answered after reload) starts one now.
+				st.AgentModeMenuOpen = false
 				st.AgentChat.BeginRun("")
 			}
 		})
@@ -506,6 +508,7 @@ func (c *Controller) AgentRunCommandInTerminal(approvalID string) {
 		if toolCallID != "" {
 			chat.SetToolStatus(toolCallID, agentmodel.ToolRunning)
 		}
+		st.AgentModeMenuOpen = false
 		chat.BeginRun("")
 	})
 

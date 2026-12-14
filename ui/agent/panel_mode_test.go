@@ -154,16 +154,24 @@ func TestComposerModeMenuOpenAndSelect(t *testing.T) {
 		t.Fatalf("toggle closed changed mode to %q", st.AgentMode)
 	}
 
-	// Generating: trigger disabled, menu forced closed, mode unchanged.
+	// Generating: render must not clear AgentModeMenuOpen (BeginRun owns
+	// that). The menu stays hidden and the disabled trigger cannot open it.
 	st.AgentModeMenuOpen = true
 	st.AgentChat.Running = true
 	_ = win.TestRender(nil)
-	if st.AgentModeMenuOpen {
-		t.Fatal("menu must close while running")
+	if !st.AgentModeMenuOpen {
+		t.Fatal("render must not clear AgentModeMenuOpen while running")
 	}
+	if len(win.ResolveID("agent-mode-menu")) != 0 {
+		t.Fatal("mode menu must not render while running")
+	}
+	st.AgentModeMenuOpen = false
 	_ = win.TestClick(mustResolve(t, win, "agent-mode-trigger"))
 	if st.AgentModeMenuOpen {
 		t.Fatal("menu opened while running")
+	}
+	if len(win.ResolveID("agent-mode-menu")) != 0 {
+		t.Fatal("mode menu must stay hidden after click while running")
 	}
 	if st.AgentMode != app.AgentModeAgent {
 		t.Fatalf("mode changed while running: %q", st.AgentMode)
