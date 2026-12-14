@@ -128,7 +128,7 @@ func TestAskUnmountedWriteDoesNotApproveOrWrite(t *testing.T) {
 	}
 }
 
-func TestAskUnmountedSSHDoesNotApproveOrExec(t *testing.T) {
+func TestAskMountedSSHGoesThroughApproval(t *testing.T) {
 	dir := t.TempDir()
 	ssh := &countingSSH{}
 	e := testEngineWithToolModel(t, "test/ask-ssh", tool.RunSSHCommand, map[string]any{
@@ -166,11 +166,11 @@ func TestAskUnmountedSSHDoesNotApproveOrExec(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ask run: %v", err)
 	}
-	if waitN.Load() != 0 || approvalN.Load() != 0 {
-		t.Fatalf("wait=%d approval=%d", waitN.Load(), approvalN.Load())
+	if waitN.Load() == 0 || approvalN.Load() == 0 {
+		t.Fatalf("ask SSH must raise approval: wait=%d approval=%d", waitN.Load(), approvalN.Load())
 	}
-	if ssh.n.Load() != 0 {
-		t.Fatalf("SSH Exec called %d times", ssh.n.Load())
+	if ssh.n.Load() != 1 {
+		t.Fatalf("SSH Exec called %d times, want 1", ssh.n.Load())
 	}
 }
 

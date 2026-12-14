@@ -27,6 +27,18 @@ func (s *Service) ensureEngineDir() (*ai.AIEngine, string, error) {
 	return s.engine, dir, nil
 }
 
+// CatalogSnapshot returns the live AI tool catalog, or an empty snapshot
+// when the engine is unavailable.
+func (s *Service) CatalogSnapshot() ai.CatalogSnapshot {
+	s.engineMu.Lock()
+	eng := s.engine
+	s.engineMu.Unlock()
+	if eng == nil {
+		return ai.CatalogSnapshot{}
+	}
+	return eng.Snapshot()
+}
+
 // ListMCPServers returns cached MCP status (no probe). Hydrates from mcp.json when cache is empty.
 func (s *Service) ListMCPServers() ([]ai.MCPServerInfo, error) {
 	engine, _, err := s.ensureEngineDir()

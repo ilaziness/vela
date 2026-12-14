@@ -73,7 +73,7 @@ func (e *AIEngine) Run(ctx context.Context, req *AgentRequest, rd RunDeps, onEve
 	mode := NormalizeMode(req.Mode)
 	activeTools, builtinNames, mcpNames := collectActiveTools(tools, deps, snap, mode)
 	skillNames := make([]string, 0, len(snap.Skills))
-	if !IsAskMode(mode) {
+	if skillsMounted(snap) {
 		for _, s := range snap.Skills {
 			skillNames = append(skillNames, s.Name)
 		}
@@ -83,11 +83,11 @@ func (e *AIEngine) Run(ctx context.Context, req *AgentRequest, rd RunDeps, onEve
 		zap.Strings("builtin", builtinNames),
 		zap.Strings("mcp", mcpNames),
 		zap.Strings("skills", skillNames),
-		zap.Bool("use_skill_tool", skillsMounted(mode, snap)),
+		zap.Bool("use_skill_tool", skillsMounted(snap)),
 		zap.Int("withToolsCount", len(activeTools)),
 	)
 
-	mounted := mountNameSet(builtinNames, mcpNames, mode, snap)
+	mounted := mountNameSet(builtinNames, mcpNames, snap)
 	mw, cleanupSkills, err := e.buildRunMiddleware(snap, userDataDir, promptLen, rd.OnCheckpoint, mode, mounted)
 	if err != nil {
 		return nil, err
@@ -286,25 +286,11 @@ func (e *AIEngine) Run(ctx context.Context, req *AgentRequest, rd RunDeps, onEve
 }
 
 func collectActiveTools(tools tool.Set, deps tool.Deps, snap CatalogSnapshot, mode string) (active []genkitAI.ToolRef, builtin, mcp []string) {
-	// Ask is a registry gate: read/search only. Write, SSH, plan, MCP,
-	// and Skills are not registered, so the model cannot call them.
-	if IsAskMode(mode) {
-		if deps.EnableScreen() {
-			active = append(active, tools.Terminal)
-			builtin = append(builtin, tool.ReadTerminal)
-		}
-		if deps.EnableFS() {
-			active = append(active, tools.Read, tools.List)
-			builtin = append(builtin, tool.ReadLocalFile, tool.ListLocalDirectory)
-		}
-		if deps.EnableWebSearch() {
-			active = append(active, tools.Search)
-			builtin = append(builtin, tool.WebSearch)
-		}
-		return active, builtin, mcp
+	ask := IsAskMode(mode)
+	if !ask {
+		builtin = []string{tool.UpsertPlan}
+		active = []genkitAI.ToolRef{tools.Plan}
 	}
-	builtin = []string{tool.UpsertPlan}
-	active = []genkitAI.ToolRef{tools.Plan}
 	if deps.EnableSSH() {
 		active = append(active, tools.SSH)
 		builtin = append(builtin, tool.RunSSHCommand)
@@ -314,18 +300,27 @@ func collectActiveTools(tools tool.Set, deps tool.Deps, snap CatalogSnapshot, mo
 		builtin = append(builtin, tool.ReadTerminal)
 	}
 	if deps.EnableFS() {
-		active = append(active, tools.Read, tools.Write, tools.List)
-		builtin = append(builtin, tool.ReadLocalFile, tool.WriteLocalFile, tool.ListLocalDirectory)
+		active = append(active, tools.Read, tools.List)
+		builtin = append(builtin, tool.ReadLocalFile, tool.ListLocalDirectory)
+		if !ask {
+			active = append(active, tools.Write)
+			builtin = append(builtin, tool.WriteLocalFile)
+		}
 	}
 	if deps.EnableWebSearch() {
 		active = append(active, tools.Search)
 		builtin = append(builtin, tool.WebSearch)
 	}
 	for _, t := range snap.MCPTools {
-		active = append(active, t)
-		if t != nil {
-			mcp = append(mcp, t.Name())
+		if t == nil {
+			continue
 		}
+		name := t.Name()
+		if ask && !AskAllowsMCP(name, snap) {
+			continue
+		}
+		active = append(active, t)
+		mcp = append(mcp, name)
 	}
 	return active, builtin, mcp
 }
@@ -354,7 +349,7 @@ func (e *AIEngine) buildRunMiddleware(
 	}
 	mw = append(mw, &middleware.ToolApproval{AllowedTools: allowed})
 
-	if skillsMounted(mode, snap) {
+	if skillsMounted(snap) {
 		overlay, clean, oerr := ensureSkillsOverlay(userDataDir, snap.Skills)
 		if oerr != nil {
 			return nil, nil, oerr

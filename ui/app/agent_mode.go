@@ -10,11 +10,21 @@ import (
 )
 
 const (
-	// AgentModeAsk is the read-only assistant mode.
+	// AgentModeAsk is the query-focused assistant mode.
 	AgentModeAsk = ai.ModeAsk
 	// AgentModeAgent is the full tool set.
 	AgentModeAgent = ai.ModeAgent
 )
+
+// AgentAskAllowsTool reports whether a pending tool approval may be
+// approved while Ask mode is selected.
+func (c *Controller) AgentAskAllowsTool(name string) bool {
+	var snap ai.CatalogSnapshot
+	if svc := c.agentService(); svc != nil {
+		snap = svc.CatalogSnapshot()
+	}
+	return ai.AskAllowsTool(name, snap)
+}
 
 // restoreAgentMode loads the shared preference into this window. Opening
 // the sidebar is the restore point so every window shares the last choice.

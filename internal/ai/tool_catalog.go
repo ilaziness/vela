@@ -22,7 +22,11 @@ type CatalogSnapshot struct {
 	EnableFS        bool
 	EnableWebSearch bool
 	MCPTools        []genkitAI.Tool
-	Skills          []EnabledSkill
+	// MCPAskDenied is the set of namespaced MCP tools Ask must not mount or
+	// approve (explicit readOnlyHint=false, or every tool from a server whose
+	// hint probe failed).
+	MCPAskDenied map[string]struct{}
+	Skills       []EnabledSkill
 }
 
 func (s CatalogSnapshot) clone() CatalogSnapshot {
@@ -35,6 +39,12 @@ func (s CatalogSnapshot) clone() CatalogSnapshot {
 	}
 	if len(s.MCPTools) > 0 {
 		out.MCPTools = append([]genkitAI.Tool(nil), s.MCPTools...)
+	}
+	if len(s.MCPAskDenied) > 0 {
+		out.MCPAskDenied = make(map[string]struct{}, len(s.MCPAskDenied))
+		for k := range s.MCPAskDenied {
+			out.MCPAskDenied[k] = struct{}{}
+		}
 	}
 	if len(s.Skills) > 0 {
 		out.Skills = append([]EnabledSkill(nil), s.Skills...)
@@ -96,13 +106,16 @@ func (e *AIEngine) publishMCP() {
 	mcp := e.mcp
 	e.mu.RUnlock()
 	var tools []genkitAI.Tool
+	var denied map[string]struct{}
 	if mcp != nil {
 		tools = mcp.ActiveTools()
+		denied = mcp.AskDenied()
 	}
 	e.catalogMu.Lock()
 	defer e.catalogMu.Unlock()
 	next := e.loadSnap()
 	next.MCPTools = tools
+	next.MCPAskDenied = denied
 	e.storeSnapLocked(next)
 }
 
@@ -112,6 +125,7 @@ func (e *AIEngine) clearMCPTools() {
 	defer e.catalogMu.Unlock()
 	next := e.loadSnap()
 	next.MCPTools = nil
+	next.MCPAskDenied = nil
 	e.storeSnapLocked(next)
 }
 

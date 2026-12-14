@@ -54,7 +54,7 @@
   "ai.interrupt_rows_missing": "缺少中斷回合資料，無法繼續",
   "ai.mode.agent": "Agent",
   "ai.mode.ask": "問答",
-  "ai.mode.approval_ask_readonly": "請切換到 Agent 模式後再批准寫入或遠端工具。",
+  "ai.mode.approval_ask_readonly": "請切換到 Agent 模式後再批准寫入、改計畫或非唯讀 MCP 工具。",
   "ai.no_active_generation": "目前沒有進行中的生成",
   "ai.no_pending_approval": "此工作階段沒有待核准的工具請求",
   "ai.not_enabled": "AI 助手尚未啟用。請打開「設定 → AI助手」進行設定並啟用。",

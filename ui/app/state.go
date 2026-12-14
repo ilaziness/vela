@@ -167,7 +167,7 @@ type State struct {
 	// AgentHistoryOpen shows the session-history sub-panel inside the
 	// assistant sidebar.
 	AgentHistoryOpen bool
-	// AgentMode is the assistant tool gate: "ask" or "agent".
+	// AgentMode is the assistant tool gate: "ask" (query-focused) or "agent".
 	// Empty means ask. It is app-wide (local_state ai.agent_mode),
 	// not per session, and switching it does not clear the draft.
 	AgentMode string

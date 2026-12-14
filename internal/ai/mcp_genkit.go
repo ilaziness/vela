@@ -10,6 +10,8 @@ import (
 	"github.com/firebase/genkit/go/genkit"
 	"github.com/firebase/genkit/go/plugins/mcp"
 	"go.uber.org/zap"
+
+	"github.com/ilaziness/vela/internal/applog"
 )
 
 const mcpProbeTimeout = 20 * time.Second
@@ -19,9 +21,10 @@ type mcpRuntime struct {
 	logger *zap.Logger
 	mu     sync.Mutex
 
-	host  *mcp.MCPHost
-	infos []MCPServerInfo
-	tools []genkitAI.Tool
+	host      *mcp.MCPHost
+	infos     []MCPServerInfo
+	tools     []genkitAI.Tool
+	askDenied map[string]struct{} // namespaced tools Ask must not mount/approve
 }
 
 func newMCPRuntime(logger *zap.Logger) *mcpRuntime {
@@ -42,15 +45,15 @@ func (m *mcpRuntime) Close() {
 }
 
 func (m *mcpRuntime) disconnectAllLocked(ctx context.Context) {
+	m.tools = nil
+	m.askDenied = nil
 	if m.host == nil {
-		m.tools = nil
 		return
 	}
 	for _, info := range m.infos {
 		_ = m.host.Disconnect(ctx, info.Name)
 	}
 	m.host = nil
-	m.tools = nil
 }
 
 // Reload reconnects enabled servers. When keepConnections is false, probes only then disconnects.
@@ -62,9 +65,10 @@ func (m *mcpRuntime) Reload(ctx context.Context, g *genkit.Genkit, keepConnectio
 	entries := cfg.Entries()
 
 	type result struct {
-		entry MCPServerEntry
-		info  MCPServerInfo
-		tools []genkitAI.Tool
+		entry     MCPServerEntry
+		info      MCPServerInfo
+		tools     []genkitAI.Tool
+		askDenied map[string]struct{}
 	}
 	results := make([]result, 0, len(entries))
 
@@ -102,7 +106,20 @@ func (m *mcpRuntime) Reload(ctx context.Context, g *genkit.Genkit, keepConnectio
 			continue
 		}
 		info.Available = true
-		results = append(results, result{entry: entry, info: info, tools: toolsForServer})
+		// Collect Ask denylist after Genkit probe disconnects and before the
+		// live host connects, so stdio servers are not held by another client.
+		r := result{entry: entry, info: info, tools: toolsForServer}
+		hintCtx, hintCancel := context.WithTimeout(ctx, mcpProbeTimeout)
+		denied, hintErr := listMCPAskDeniedHints(hintCtx, entry)
+		hintCancel()
+		if hintErr != nil {
+			// Unknown annotations: deny every tool from this server in Ask.
+			r.askDenied = mcpToolNameSet(toolsForServer)
+			applog.L().Warn("mcp list readOnlyHint failed", zap.String("server", entry.Name), zap.Error(hintErr))
+		} else {
+			r.askDenied = denied
+		}
+		results = append(results, r)
 	}
 
 	m.mu.Lock()
@@ -111,6 +128,7 @@ func (m *mcpRuntime) Reload(ctx context.Context, g *genkit.Genkit, keepConnectio
 
 	infos := make([]MCPServerInfo, 0, len(results))
 	var tools []genkitAI.Tool
+	var askDenied map[string]struct{}
 	if keepConnections && g != nil {
 		host, err := mcp.NewMCPHost(g, mcp.MCPHostOptions{Name: "vela"})
 		if err != nil {
@@ -134,6 +152,7 @@ func (m *mcpRuntime) Reload(ctx context.Context, g *genkit.Genkit, keepConnectio
 				m.logger.Warn("mcp connect failed", zap.String("server", r.entry.Name), zap.Error(err))
 				continue
 			}
+			askDenied = mergeStringSet(askDenied, r.askDenied)
 		}
 		live, err := host.GetActiveTools(ctx, g)
 		if err != nil {
@@ -148,7 +167,24 @@ func (m *mcpRuntime) Reload(ctx context.Context, g *genkit.Genkit, keepConnectio
 	}
 	m.infos = infos
 	m.tools = tools
+	m.askDenied = askDenied
 	return nil
+}
+
+func mcpToolNameSet(tools []genkitAI.Tool) map[string]struct{} {
+	if len(tools) == 0 {
+		return nil
+	}
+	out := make(map[string]struct{}, len(tools))
+	for _, t := range tools {
+		if t == nil {
+			continue
+		}
+		if n := t.Name(); n != "" {
+			out[n] = struct{}{}
+		}
+	}
+	return out
 }
 
 func probeMCPServer(ctx context.Context, g *genkit.Genkit, entry MCPServerEntry) ([]genkitAI.Tool, error) {
@@ -244,6 +280,20 @@ func (m *mcpRuntime) ActiveTools() []genkitAI.Tool {
 	defer m.mu.Unlock()
 	out := make([]genkitAI.Tool, len(m.tools))
 	copy(out, m.tools)
+	return out
+}
+
+// AskDenied returns namespaced MCP tool names that Ask must not mount or approve.
+func (m *mcpRuntime) AskDenied() map[string]struct{} {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.askDenied) == 0 {
+		return nil
+	}
+	out := make(map[string]struct{}, len(m.askDenied))
+	for k := range m.askDenied {
+		out[k] = struct{}{}
+	}
 	return out
 }
 

@@ -861,12 +861,12 @@ func approvalCard(w *gui.Window, ctrl *app.Controller, ap *model.Approval) gui.V
 // approvalButtons renders approve / run-in-terminal / deny for one pending
 // approval. The terminal button only applies to run_ssh_command and only
 // when the assistant-bound tab has a live terminal pane to type into.
-// In Ask mode, Agent-only tools (write / SSH / plan / MCP) are shown
-// read-only: no approve or run-in-terminal; Deny remains so the hold can
-// be cleared without switching modes.
+// In Ask mode, Agent-only tools (write / plan / non-read-only MCP) are
+// shown read-only: no approve or run-in-terminal; Deny remains so the
+// hold can be cleared without switching modes.
 func approvalButtons(w *gui.Window, ctrl *app.Controller, ap *model.Approval) []gui.View {
 	st := gui.State[app.State](w)
-	askLocked := st != nil && ai.IsAskMode(st.AgentMode) && !ai.AskAllowsTool(ap.ToolName)
+	askLocked := st != nil && ai.IsAskMode(st.AgentMode) && !ctrl.AgentAskAllowsTool(ap.ToolName)
 	if askLocked {
 		return []gui.View{
 			gui.Text(gui.TextCfg{

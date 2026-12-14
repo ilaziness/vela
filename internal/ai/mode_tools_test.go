@@ -50,23 +50,37 @@ func snapWithMCPAndSkill() CatalogSnapshot {
 func TestCollectActiveToolsAskAndAgent(t *testing.T) {
 	tools := toolSet()
 	deps := fullToolDeps()
+	writeMCP := genkitAI.NewTool("srv_mutate", "write", func(_ *genkitAI.ToolContext, _ map[string]any) (string, error) {
+		return "", nil
+	})
+	failedMCP := genkitAI.NewTool("bad_tool", "unknown", func(_ *genkitAI.ToolContext, _ map[string]any) (string, error) {
+		return "", nil
+	})
 	snap := snapWithMCPAndSkill()
+	snap.MCPTools = append(snap.MCPTools, writeMCP, failedMCP)
+	snap.MCPAskDenied = map[string]struct{}{
+		"srv_mutate": {},
+		"bad_tool":   {},
+	}
 
 	_, askNames, askMCP := collectActiveTools(tools, deps, snap, ModeAsk)
-	wantAsk := []string{tool.ReadTerminal, tool.ReadLocalFile, tool.ListLocalDirectory, tool.WebSearch}
+	wantAsk := []string{
+		tool.RunSSHCommand, tool.ReadTerminal, tool.ReadLocalFile,
+		tool.ListLocalDirectory, tool.WebSearch,
+	}
 	if !sameNames(askNames, wantAsk) {
 		t.Fatalf("ask tools = %v, want %v", askNames, wantAsk)
 	}
-	if len(askMCP) != 0 {
-		t.Fatalf("ask mcp = %v, want empty", askMCP)
+	if !sameNames(askMCP, []string{"mcp_remote"}) {
+		t.Fatalf("ask mcp = %v, want [mcp_remote]", askMCP)
 	}
-	for _, forbidden := range []string{tool.WriteLocalFile, tool.RunSSHCommand, tool.UpsertPlan, "use_skill", "mcp_remote"} {
-		if slices.Contains(askNames, forbidden) {
-			t.Fatalf("ask tools include %s: %v", forbidden, askNames)
+	for _, forbidden := range []string{tool.WriteLocalFile, tool.UpsertPlan, "srv_mutate", "bad_tool"} {
+		if slices.Contains(askNames, forbidden) || slices.Contains(askMCP, forbidden) {
+			t.Fatalf("ask tools include %s: builtin=%v mcp=%v", forbidden, askNames, askMCP)
 		}
 	}
-	if skillsMounted(ModeAsk, snap) {
-		t.Fatal("ask must not mount skills")
+	if !skillsMounted(snap) {
+		t.Fatal("ask must mount skills when the catalog has some")
 	}
 
 	_, agentNames, agentMCP := collectActiveTools(tools, deps, snap, ModeAgent)
@@ -77,37 +91,36 @@ func TestCollectActiveToolsAskAndAgent(t *testing.T) {
 	if !sameNames(agentNames, wantAgent) {
 		t.Fatalf("agent tools = %v, want %v", agentNames, wantAgent)
 	}
-	if !slices.Contains(agentMCP, "mcp_remote") {
-		t.Fatalf("agent mcp = %v, want mcp_remote", agentMCP)
-	}
-	if !skillsMounted(ModeAgent, snap) {
-		t.Fatal("agent should mount skills when the catalog has some")
+	if !sameNames(agentMCP, []string{"mcp_remote", "srv_mutate", "bad_tool"}) {
+		t.Fatalf("agent mcp = %v", agentMCP)
 	}
 
-	// Unknown and empty modes follow the Ask default (no preference).
 	_, emptyNames, emptyMCP := collectActiveTools(tools, deps, snap, "")
-	if !sameNames(emptyNames, wantAsk) || len(emptyMCP) != 0 {
+	if !sameNames(emptyNames, wantAsk) || !sameNames(emptyMCP, []string{"mcp_remote"}) {
 		t.Fatalf("empty mode tools = %v mcp = %v, want ask set", emptyNames, emptyMCP)
 	}
 }
 
 func TestCollectActiveToolsAskOmitsDisabledReads(t *testing.T) {
 	_, names, mcp := collectActiveTools(toolSet(), tool.Deps{}, snapWithMCPAndSkill(), ModeAsk)
-	if len(names) != 0 || len(mcp) != 0 {
-		t.Fatalf("ask with nothing enabled = %v mcp %v", names, mcp)
+	if len(names) != 0 {
+		t.Fatalf("ask with nothing enabled builtins = %v", names)
+	}
+	if !sameNames(mcp, []string{"mcp_remote"}) {
+		t.Fatalf("ask still mounts unhinted MCP = %v", mcp)
 	}
 }
 
-func TestAskDoesNotMountSkillsMiddleware(t *testing.T) {
+func TestAskMountsSkillsMiddleware(t *testing.T) {
 	e := &AIEngine{}
-	snap := snapWithMCPAndSkill()
-	mounted := mountNameSet([]string{tool.ReadLocalFile}, nil, ModeAsk, snap)
+	snap := CatalogSnapshot{}
+	mounted := mountNameSet([]string{tool.ReadLocalFile}, nil, snap)
 	mw, cleanup, err := e.buildRunMiddleware(snap, "", 0, nil, ModeAsk, mounted)
 	if err != nil {
 		t.Fatalf("ask middleware: %v", err)
 	}
 	if cleanup != nil {
-		t.Fatal("ask must not create a skills overlay")
+		t.Fatal("ask without skills must not create a skills overlay")
 	}
 	if len(mw) != 3 {
 		t.Fatalf("ask middleware count = %d, want stream + mode gate + approval", len(mw))
@@ -115,7 +128,12 @@ func TestAskDoesNotMountSkillsMiddleware(t *testing.T) {
 	if _, ok := mw[1].(modeToolGate); !ok {
 		t.Fatalf("ask middleware[1] = %T, want modeToolGate", mw[1])
 	}
-	if _, _, err := e.buildRunMiddleware(snap, "", 0, nil, ModeAgent, nil); err == nil {
+
+	snapSkills := snapWithMCPAndSkill()
+	if _, _, err := e.buildRunMiddleware(snapSkills, "", 0, nil, ModeAsk, nil); err == nil {
+		t.Fatal("ask with skills and an empty data dir should try to mount skills")
+	}
+	if _, _, err := e.buildRunMiddleware(snapSkills, "", 0, nil, ModeAgent, nil); err == nil {
 		t.Fatal("agent with skills and an empty data dir should try to mount skills")
 	}
 }

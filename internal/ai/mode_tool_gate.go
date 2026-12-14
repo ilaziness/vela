@@ -41,7 +41,7 @@ func (g modeToolGate) wrap(
 
 // mountNameSet is the tool names collectActiveTools (+ Skills when mounted)
 // exposed to this turn. Ask gates every other name.
-func mountNameSet(builtin, mcp []string, mode string, snap CatalogSnapshot) map[string]struct{} {
+func mountNameSet(builtin, mcp []string, snap CatalogSnapshot) map[string]struct{} {
 	out := make(map[string]struct{}, len(builtin)+len(mcp)+1)
 	for _, n := range builtin {
 		if n != "" {
@@ -53,7 +53,7 @@ func mountNameSet(builtin, mcp []string, mode string, snap CatalogSnapshot) map[
 			out[n] = struct{}{}
 		}
 	}
-	if skillsMounted(mode, snap) {
+	if skillsMounted(snap) {
 		out[middleware.SkillToolName] = struct{}{}
 	}
 	return out

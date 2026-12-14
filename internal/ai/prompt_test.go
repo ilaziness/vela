@@ -192,7 +192,7 @@ func TestFallbackSystemPromptCoversHardRules(t *testing.T) {
 	}
 }
 
-func TestBuildSystemPromptAskForbidsExecAndWrite(t *testing.T) {
+func TestBuildSystemPromptAskAllowsQueryForbidsWrite(t *testing.T) {
 	got := BuildSystemPromptOpts(PromptOptions{
 		Ask:             true,
 		EnableSSH:       true,
@@ -203,9 +203,10 @@ func TestBuildSystemPromptAskForbidsExecAndWrite(t *testing.T) {
 		UILanguage:      "en",
 	})
 	for _, want := range []string{
-		"Read-only Ask mode",
-		"Do not claim that you can execute commands or write files",
-		"cannot execute commands",
+		"Query-focused Ask mode",
+		"run_ssh_command",
+		"query/read-only",
+		"use_skill",
 		"read_local_file",
 		"list_local_directory",
 		"web_search",
@@ -217,10 +218,8 @@ func TestBuildSystemPromptAskForbidsExecAndWrite(t *testing.T) {
 		}
 	}
 	for _, banned := range []string{
-		"run_ssh_command is available",
 		"write_local_file",
 		"upsert_plan",
-		"use_skill",
 	} {
 		if strings.Contains(got, banned) {
 			t.Fatalf("ask prompt must not contain %q:\n%s", banned, got)
@@ -228,15 +227,18 @@ func TestBuildSystemPromptAskForbidsExecAndWrite(t *testing.T) {
 	}
 }
 
-func TestFallbackAskForbidsExecAndWrite(t *testing.T) {
+func TestFallbackAskAllowsQueryForbidsWrite(t *testing.T) {
 	got := fallbackSystemPrompt(PromptOptions{
 		Ask: true, EnableSSH: true, EnableFS: true, EnableWebSearch: true,
 	}, "en")
-	if !strings.Contains(got, "Do not claim that you can execute commands or write files") {
-		t.Fatalf("expected ask prohibition:\n%s", got)
+	if !strings.Contains(got, "query-focused") {
+		t.Fatalf("expected ask query-focused wording:\n%s", got)
 	}
-	if strings.Contains(got, "run_ssh_command") || strings.Contains(got, "write_local_file") || strings.Contains(got, "upsert_plan") {
-		t.Fatalf("ask fallback must not offer write or exec tools:\n%s", got)
+	if !strings.Contains(got, "run_ssh_command") {
+		t.Fatalf("ask fallback must offer query SSH:\n%s", got)
+	}
+	if strings.Contains(got, "write_local_file") || strings.Contains(got, "upsert_plan") {
+		t.Fatalf("ask fallback must not offer write or plan tools:\n%s", got)
 	}
 }
 

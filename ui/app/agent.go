@@ -400,9 +400,10 @@ func (c *Controller) AgentRespondApproval(approvalID string, approved bool, reas
 	if chat == nil || approvalID == "" || svc == nil {
 		return
 	}
-	// Ask keeps historical Agent-only cards read-only: approve is a no-op.
+	// Ask keeps Agent-only cards read-only: approve is a no-op for writes,
+	// plan changes, and MCP tools with readOnlyHint=false.
 	if approved {
-		if ap := chat.Approval(approvalID); ap != nil && ai.IsAskMode(st.AgentMode) && !ai.AskAllowsTool(ap.ToolName) {
+		if ap := chat.Approval(approvalID); ap != nil && ai.IsAskMode(st.AgentMode) && !c.AgentAskAllowsTool(ap.ToolName) {
 			return
 		}
 	}
@@ -473,10 +474,6 @@ func (c *Controller) AgentRunCommandInTerminal(approvalID string) {
 	}
 	ap := chat.Approval(approvalID)
 	if ap == nil || ap.ToolName != "run_ssh_command" {
-		return
-	}
-	// Ask mode: historical SSH cards stay read-only.
-	if ai.IsAskMode(st.AgentMode) {
 		return
 	}
 	var in struct {

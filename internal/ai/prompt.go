@@ -127,11 +127,13 @@ func fallbackSystemPrompt(opts PromptOptions, uiLang string) string {
 	fmt.Fprintf(&b, "Respond in the user's UI language: %s (including refusals).\n", uiLang)
 	b.WriteString("Only answer operations-related questions (Linux/Unix, terminals, servers, networking, processes, services, logs, files, scripts, configs). If a message mixes topics, answer only the operations part. If unrelated, do not answer it, do not use tools, and reply briefly that you cannot answer.\n")
 	if opts.Ask {
-		b.WriteString("Ask mode is read-only. You cannot execute commands, write or modify files, or change plans. Do not claim that you can execute commands or write files.\n")
+		b.WriteString("Ask mode is query-focused. You may read/search, use query MCP tools, load skills, and run query/read-only SSH commands. You cannot write or modify files, change plans, or run mutating commands. Do not call or output non-query command execution instructions; if the user needs those, say Agent mode is required.\n")
 	} else {
 		b.WriteString("upsert_plan: for ≥2 steps or probe→decide→execute, submit a full snapshot; empty tasks clears the plan. Mark a step running before work and done/failed as soon as that step finishes.\n")
 	}
-	if opts.EnableSSH && !opts.Ask {
+	if opts.EnableSSH && opts.Ask {
+		b.WriteString("run_ssh_command: user approval required; only query/read-only probes (preferably ≤300 characters, single-line JSON string); never mutating commands; do not output non-query commands to run. The user may approve running an allowed query in the terminal instead.\n")
+	} else if opts.EnableSSH {
 		b.WriteString("run_ssh_command: user approval required; one short command per call (preferably ≤300 characters, single-line JSON string); prefer read-only probes; call out risk before destructive commands. The user may approve running it inside the terminal instead — then it runs visibly in the PTY and you get no captured output.\n")
 	}
 	if opts.EnableSSH {
@@ -144,6 +146,9 @@ func fallbackSystemPrompt(opts PromptOptions, uiLang string) string {
 	}
 	if opts.EnableWebSearch {
 		b.WriteString("web_search: only to support an operations question; cite returned URLs; do not invent links.\n")
+	}
+	if opts.Ask {
+		b.WriteString("MCP: only query-oriented tools (readOnlyHint=false tools are omitted from Ask); use_skill is for guidance only and must not lead to writes or plan changes.\n")
 	}
 	b.WriteString("Do not invent facts. Never request, output, or guess passwords, private keys, API keys, tokens, or credentials; do not read .env or key material to obtain them; do not log into databases or other services for the user.\n")
 	return b.String()
@@ -204,13 +209,12 @@ protocol=ssh. Connected; run_ssh_command is available (user approval required). 
 	appendRemoteInfo(b, opts)
 }
 
-// appendAskSessionSection describes the bound session without offering
-// command execution or file writes.
+// appendAskSessionSection describes the bound session for query-focused Ask.
 func appendAskSessionSection(b *strings.Builder, opts PromptOptions) {
 	b.WriteString(`
 
 ## Current session
-Ask mode is read-only. You cannot execute commands or write files. Do not claim that you can.
+Ask mode is query-focused. You cannot write files or change plans. Query/read-only SSH probes are allowed when a host is connected; do not run or output mutating commands.
 `)
 	if opts.Serial != nil {
 		b.WriteString("protocol=serial. Bound to a local serial port. There is no remote command execution. read_terminal can read the bound terminal's screen text when a terminal is available.\n")
@@ -223,10 +227,10 @@ Ask mode is read-only. You cannot execute commands or write files. Do not claim 
 		return
 	}
 	if !isValidSSHContext(opts.SSH) || !opts.EnableSSH {
-		b.WriteString("No session bound. Do not assume hosts from earlier chat are reachable.\n")
+		b.WriteString("No session bound. Do not call run_ssh_command. Do not assume hosts from earlier chat are reachable.\n")
 		return
 	}
-	b.WriteString("protocol=ssh. A host is connected. You cannot run commands on it in Ask mode. read_terminal can read the bound terminal's screen text when a terminal is available.\n")
+	b.WriteString("protocol=ssh. Connected; run_ssh_command is available for query/read-only probes only (user approval required). read_terminal can read the bound terminal's screen text when a terminal is available.\n")
 	fmt.Fprintf(b, "- Connection: %s@%s:%d\n", opts.SSH.User, opts.SSH.Host, opts.SSH.Port)
 	appendRemoteInfo(b, opts)
 }
@@ -276,7 +280,7 @@ func appendCurrentPlanSection(b *strings.Builder, planJSON string, ask bool) {
 	}
 	b.WriteString("\n\n## Current plan\n")
 	if ask {
-		b.WriteString("Authoritative plan snapshot (read-only). Ask mode cannot change this plan, execute commands, or write files. Do not claim that you can.\n")
+		b.WriteString("Authoritative plan snapshot (read-only). Ask mode cannot change this plan or write files. Query/read-only probes are still allowed; do not claim that you can mutate state.\n")
 	} else {
 		b.WriteString("Authoritative plan snapshot (this section wins over chat history). Change it only with upsert_plan. If the user's message is unrelated to operations, do not continue this plan.\n")
 	}
