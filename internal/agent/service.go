@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -92,6 +93,8 @@ type ChatRequest struct {
 	SSHContext  *SSHContext      `json:"ssh_context,omitempty"`
 	// Mode is "ask" or "agent" for this turn. Empty or unknown means ask.
 	Mode string `json:"mode,omitempty"`
+	// ProviderID selects which configured AI provider to use. Empty falls back to default.
+	ProviderID string `json:"provider_id,omitempty"`
 }
 
 type ChatResponse struct {
@@ -150,9 +153,10 @@ type Service struct {
 	keys          *sshkey.Service
 	globalProxyFn func() ssh.GlobalProxy
 
-	engineMu sync.Mutex
-	runsMu   sync.Mutex
-	runs     map[string]*agentRun
+	engineMu        sync.Mutex
+	activeEngineKey string
+	runsMu          sync.Mutex
+	runs            map[string]*agentRun
 	// cancelled records run IDs cancelled via CancelChat before (or while) Chat registers.
 	cancelled map[string]struct{}
 	// coldApprovals accumulates decisions when no live Chat is waiting (reload).
@@ -205,44 +209,68 @@ func (s *Service) GetConfig() (*AIConfig, error) {
 	return &cfg, nil
 }
 
-func (s *Service) engineConfig(cfg *AIConfig) (*ai.Config, error) {
-	out := *cfg
-	if !cfg.Provider.NeedsAPIKey() {
-		out.APIKey = ""
-		return &out, nil
+func (s *Service) selectedProviderID(requested string) string {
+	if id := strings.TrimSpace(requested); id != "" {
+		return id
 	}
-	apiKey := cfg.APIKey
-	if apiKey == "" && cfg.APIKeyEncrypted != "" {
-		decrypted, err := s.decryptAPIKey(cfg.APIKeyEncrypted)
+	if s.store != nil {
+		return s.store.AgentProviderID()
+	}
+	return ""
+}
+
+func engineFingerprint(cfg *AIConfig, p ai.ProviderConfig) string {
+	return fmt.Sprintf("%s|%s|%s|%s|%s|%g|%d|%t|%d",
+		p.ID, p.Provider, p.Model, p.Endpoint, p.APIKeyEncrypted,
+		cfg.Temperature, cfg.MaxTokens, cfg.EchoSSHCommands, cfg.MaxAgentTurns,
+	)
+}
+
+func (s *Service) engineConfig(cfg *AIConfig, providerID string) (*ai.Config, ai.ProviderConfig, string, error) {
+	p, ok := cfg.ResolveProvider(providerID)
+	if !ok {
+		return nil, ai.ProviderConfig{}, "", usererr.Coded("ai.provider_not_configured", "No AI provider configured")
+	}
+	key := engineFingerprint(cfg, p)
+	if !p.Provider.NeedsAPIKey() {
+		p.APIKey = ""
+		return cfg, p, key, nil
+	}
+	apiKey := p.APIKey
+	if apiKey == "" && p.APIKeyEncrypted != "" {
+		decrypted, err := s.decryptAPIKey(p.APIKeyEncrypted)
 		if err != nil {
-			return nil, err
+			return nil, ai.ProviderConfig{}, "", err
 		}
 		apiKey = decrypted
 	}
-	out.APIKey = apiKey
-	return &out, nil
+	p.APIKey = apiKey
+	return cfg, p, key, nil
 }
 
-func (s *Service) engineReady() bool {
+func (s *Service) engineReadyFor(key string) bool {
 	s.engineMu.Lock()
 	defer s.engineMu.Unlock()
-	return s.engine != nil && s.engine.IsEnabled()
+	return s.engine != nil && s.engine.IsEnabled() && s.activeEngineKey == key
 }
 
-func (s *Service) ensureEngine(cfg *AIConfig) error {
+func (s *Service) ensureEngine(cfg *AIConfig, providerID string) error {
 	if cfg == nil || !cfg.Enabled {
 		return ErrAINotEnabled
 	}
-	if s.engineReady() {
+	pid := s.selectedProviderID(providerID)
+	p, ok := cfg.ResolveProvider(pid)
+	if ok && s.engineReadyFor(engineFingerprint(cfg, p)) {
 		return nil
 	}
-	return s.reloadEngine(cfg)
+	return s.reloadEngine(cfg, pid)
 }
 
-func (s *Service) reloadEngine(cfg *AIConfig) error {
+func (s *Service) reloadEngine(cfg *AIConfig, providerID string) error {
 	if cfg == nil || !cfg.Enabled {
 		s.engineMu.Lock()
 		defer s.engineMu.Unlock()
+		s.activeEngineKey = ""
 		if s.engine != nil {
 			// Keep filesystem/web-search/etc. so catalog publish on disable stays accurate.
 			disabled := ai.Config{Enabled: false}
@@ -255,7 +283,7 @@ func (s *Service) reloadEngine(cfg *AIConfig) error {
 		}
 		return nil
 	}
-	engineCfg, err := s.engineConfig(cfg)
+	engineCfg, providerCfg, key, err := s.engineConfig(cfg, s.selectedProviderID(providerID))
 	if err != nil {
 		return err
 	}
@@ -265,9 +293,11 @@ func (s *Service) reloadEngine(cfg *AIConfig) error {
 		s.engine = ai.NewAIEngine(s.logger)
 	}
 	s.engine.SetUserDataDir(s.userDataDir())
-	if err := s.engine.SetConfig(engineCfg); err != nil {
+	if err := s.engine.SetConfigWithProvider(engineCfg, providerCfg); err != nil {
+		s.activeEngineKey = ""
 		return usererr.Wrap(err, "ai.engine_config_failed", "Failed to apply AI engine settings: %s")
 	}
+	s.activeEngineKey = key
 	return nil
 }
 
@@ -278,7 +308,7 @@ func (s *Service) Reload() error {
 	if err != nil {
 		return err
 	}
-	err = s.reloadEngine(cfg)
+	err = s.reloadEngine(cfg, "")
 	s.SyncMCPServer()
 	return err
 }
@@ -288,17 +318,19 @@ func (s *Service) SaveConfig(cfg AIConfig) error {
 }
 
 func (s *Service) saveConfig(cfg AIConfig, reset bool) error {
-	runtimeAPIKey := cfg.APIKey
-
-	// Always re-encrypt when plaintext is present so stale ciphertext cannot leave
-	// a new key persisted in cleartext beside the old encrypted value.
-	if cfg.APIKey != "" {
-		encrypted, err := s.encryptAPIKey(cfg.APIKey)
-		if err != nil {
-			return usererr.Wrap(err, "ai.encrypt_key_failed", "Failed to encrypt API key: %s")
+	cfg.Normalize()
+	runtimeKeys := make(map[string]string, len(cfg.Providers))
+	for i := range cfg.Providers {
+		p := &cfg.Providers[i]
+		if p.APIKey != "" {
+			runtimeKeys[p.ID] = p.APIKey
+			encrypted, err := s.encryptAPIKey(p.APIKey)
+			if err != nil {
+				return usererr.Wrap(err, "ai.encrypt_key_failed", "Failed to encrypt API key: %s")
+			}
+			p.APIKeyEncrypted = encrypted
+			p.APIKey = ""
 		}
-		cfg.APIKeyEncrypted = encrypted
-		cfg.APIKey = ""
 	}
 	if cfg.WebSearch.APIKey != "" {
 		encrypted, err := s.encryptAPIKey(cfg.WebSearch.APIKey)
@@ -315,9 +347,17 @@ func (s *Service) saveConfig(cfg AIConfig, reset bool) error {
 	cfg.MCPServer.AccessKey = ""
 	if !reset {
 		prev, prevErr := s.GetConfig()
-		// Preserve existing ciphertext when the UI leaves the key blank.
-		if cfg.APIKey == "" && cfg.APIKeyEncrypted == "" && prevErr == nil && prev != nil {
-			cfg.APIKeyEncrypted = prev.APIKeyEncrypted
+		if prevErr == nil && prev != nil {
+			prevEncByID := make(map[string]string, len(prev.Providers))
+			for _, pp := range prev.Providers {
+				prevEncByID[pp.ID] = pp.APIKeyEncrypted
+			}
+			for i := range cfg.Providers {
+				p := &cfg.Providers[i]
+				if p.APIKey == "" && p.APIKeyEncrypted == "" {
+					p.APIKeyEncrypted = prevEncByID[p.ID]
+				}
+			}
 		}
 		// Search keys are provider-scoped: never reuse another vendor's ciphertext.
 		if cfg.WebSearch.APIKey == "" && cfg.WebSearch.APIKeyEncrypted == "" &&
@@ -344,22 +384,26 @@ func (s *Service) saveConfig(cfg AIConfig, reset bool) error {
 	if err := s.saveAI(cfg); err != nil {
 		return err
 	}
-	if runtimeAPIKey != "" {
-		cfg.APIKey = runtimeAPIKey
+	for i := range cfg.Providers {
+		if rk, ok := runtimeKeys[cfg.Providers[i].ID]; ok {
+			cfg.Providers[i].APIKey = rk
+		}
 	}
 	// Web search keys stay on the Chat RunDeps path only — not in Genkit engine config.
-	err := s.reloadEngine(&cfg)
+	err := s.reloadEngine(&cfg, "")
 	s.SyncMCPServer()
 	return err
 }
 
 func (s *Service) ResetConfig() error {
 	return s.saveConfig(AIConfig{
-		Enabled: false, Provider: ai.ProviderOllama, Model: "llama3.2",
-		Endpoint: "http://localhost:11434", Temperature: 0, MaxTokens: 2048,
-		EchoSSHCommands: false, MaxAgentTurns: ai.DefaultMaxAgentTurns,
-		Filesystem: ai.FileSystemConfig{AllowedDirs: nil},
-		WebSearch:  ai.WebSearchConfig{},
+		Enabled:         false,
+		Temperature:     0,
+		MaxTokens:       2048,
+		EchoSSHCommands: false,
+		MaxAgentTurns:   ai.DefaultMaxAgentTurns,
+		Filesystem:      ai.FileSystemConfig{AllowedDirs: nil},
+		WebSearch:       ai.WebSearchConfig{},
 	}, true)
 }
 
@@ -618,7 +662,7 @@ func (s *Service) Chat(req *ChatRequest) (*ChatResponse, error) {
 		s.persistAndSealFailedTurn(sessionID, runID, ErrAINotEnabled)
 		return nil, ErrAINotEnabled
 	}
-	if err := s.ensureEngine(cfg); err != nil {
+	if err := s.ensureEngine(cfg, req.ProviderID); err != nil {
 		s.logger.Error("AI engine not ready",
 			zap.String("sessionId", sessionID),
 			zap.String("detail", err.Error()),
@@ -1582,7 +1626,7 @@ func (s *Service) runColdResume(sessionID string, messages []ai.ChatMessage, res
 	if !cfg.Enabled {
 		return ErrAINotEnabled
 	}
-	if err := s.ensureEngine(cfg); err != nil {
+	if err := s.ensureEngine(cfg, ""); err != nil {
 		return err
 	}
 	s.engineMu.Lock()

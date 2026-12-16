@@ -328,3 +328,81 @@ func TestConfigNeedsVault(t *testing.T) {
 		}
 	}
 }
+
+func TestConfigNormalizeMigratesLegacyProvider(t *testing.T) {
+	t.Parallel()
+	cfg := Config{
+		Enabled:         true,
+		Provider:        ProviderOpenAICompatible,
+		Model:           "deepseek-chat",
+		Endpoint:        "https://api.deepseek.com/v1",
+		APIKeyEncrypted: "enc-key",
+	}
+	if !cfg.Normalize() {
+		t.Fatal("expected Normalize to report migration")
+	}
+	if len(cfg.Providers) != 1 {
+		t.Fatalf("got %d providers, want 1", len(cfg.Providers))
+	}
+	p := cfg.Providers[0]
+	if p.ID == "" || p.Provider != ProviderOpenAICompatible || p.Model != "deepseek-chat" ||
+		p.Endpoint != "https://api.deepseek.com/v1" || p.APIKeyEncrypted != "enc-key" {
+		t.Fatalf("unexpected migrated provider: %#v", p)
+	}
+	if cfg.Provider != "" || cfg.Model != "" || cfg.Endpoint != "" || cfg.APIKeyEncrypted != "" || cfg.APIKey != "" {
+		t.Fatalf("legacy fields must be cleared after migration: %#v", cfg)
+	}
+	if cfg.Normalize() {
+		t.Fatal("second Normalize must be a no-op")
+	}
+}
+
+func TestConfigResolveProvider(t *testing.T) {
+	t.Parallel()
+	cfg := Config{
+		Providers: []ProviderConfig{
+			{ID: "p1", Provider: ProviderOpenAI, Model: "gpt-4o"},
+			{ID: "p2", Provider: ProviderOllama, Model: "llama3.2"},
+		},
+	}
+	if p, ok := cfg.ResolveProvider("p2"); !ok || p.ID != "p2" {
+		t.Fatalf("ResolveProvider(p2) = %#v, %v", p, ok)
+	}
+	if p, ok := cfg.ResolveProvider("missing"); !ok || p.ID != "p1" {
+		t.Fatalf("ResolveProvider(missing) = %#v, %v; want p1", p, ok)
+	}
+	if p, ok := cfg.ResolveProvider(""); !ok || p.ID != "p1" {
+		t.Fatalf("ResolveProvider('') = %#v, %v; want p1", p, ok)
+	}
+	if _, ok := (&Config{}).ResolveProvider(""); ok {
+		t.Fatal("empty config should not resolve a provider")
+	}
+}
+
+func TestConfigNeedsVaultForProvider(t *testing.T) {
+	t.Parallel()
+	cfg := &Config{
+		Enabled: true,
+		Providers: []ProviderConfig{
+			{ID: "p-ollama", Provider: ProviderOllama, Model: "llama3.2"},
+			{ID: "p-openai", Provider: ProviderOpenAI, Model: "gpt-4o", APIKeyEncrypted: "cipher"},
+		},
+	}
+	if cfg.NeedsVaultForProvider("p-ollama") {
+		t.Fatal("ollama provider without web search should not need vault")
+	}
+	if !cfg.NeedsVaultForProvider("p-openai") {
+		t.Fatal("openai provider with encrypted key should need vault")
+	}
+	if cfg.NeedsVaultForProvider("missing") {
+		t.Fatal("missing provider falls back to first (ollama) which should not need vault")
+	}
+	cfg.WebSearch.APIKeyEncrypted = "ws-cipher"
+	if !cfg.NeedsVaultForProvider("p-ollama") {
+		t.Fatal("web search encrypted key should require vault regardless of provider")
+	}
+	cfg.Enabled = false
+	if cfg.NeedsVaultForProvider("p-openai") {
+		t.Fatal("disabled config should not need vault")
+	}
+}

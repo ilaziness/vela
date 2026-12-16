@@ -57,6 +57,16 @@ func (s *Service) NeedsVault() bool {
 	return cfg.NeedsVault()
 }
 
+// NeedsVaultForProvider reports whether activating the given provider requires
+// decrypting a stored API key.
+func (s *Service) NeedsVaultForProvider(providerID string) bool {
+	cfg, err := s.GetConfig()
+	if err != nil {
+		return false
+	}
+	return cfg.NeedsVaultForProvider(providerID)
+}
+
 func (s *Service) encryptAPIKey(apiKey string) (string, error) {
 	password, err := s.vaultPassword()
 	if err != nil {

@@ -176,6 +176,8 @@ type State struct {
 	// when AI is not ready; BeginRun call sites clear this flag so it
 	// does not reopen after the run ends.
 	AgentModeMenuOpen bool
+	// AgentSelectedProviderID is the active AI provider ID in the composer.
+	AgentSelectedProviderID string
 	// AgentDraft is the composer text.
 	AgentDraft string
 	// AgentAttachments are files queued in the composer. Picker items use

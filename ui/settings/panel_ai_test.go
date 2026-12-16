@@ -1,0 +1,95 @@
+package settings
+
+import (
+	"path/filepath"
+	"testing"
+
+	"github.com/go-gui-org/go-gui/gui"
+	"github.com/go-gui-org/go-gui/gui/backend/soft"
+
+	"github.com/ilaziness/vela/internal/ai"
+	"github.com/ilaziness/vela/internal/config"
+	"github.com/ilaziness/vela/internal/i18n"
+)
+
+func TestAIGeneralBodyLayoutAndAddProvider(t *testing.T) {
+	i18n.SetLanguage("zh-CN")
+	store := &config.Store{
+		Config: &config.Config{
+			General: config.GeneralConfig{UserDataDir: t.TempDir()},
+			AI: ai.Config{
+				Enabled:         true,
+				Temperature:     0.5,
+				MaxTokens:       2048,
+				EchoSSHCommands: true,
+				Providers: []ai.ProviderConfig{
+					{ID: "p1", Provider: ai.ProviderOpenAI, Model: "gpt-4o"},
+				},
+			},
+		},
+	}
+	deps := &Deps{Store: store}
+	st := &State{
+		ActiveNav: navAI,
+		AITab:     aiTabGeneral,
+		AI:        store.Config.AI,
+		AIProviders: []AIProviderDraft{
+			{Config: store.Config.AI.Providers[0]},
+		},
+		loaded: true,
+	}
+
+	win := gui.NewTestWindow(t, gui.WindowCfg{
+		Width:  720,
+		Height: 680,
+		State:  st,
+		OnInit: func(w *gui.Window) {
+			w.SetView(func(win *gui.Window) gui.View {
+				return panelAI(deps, gui.State[State](win))
+			})
+		},
+	})
+
+	png := filepath.Join(t.TempDir(), "settings-ai.png")
+	if err := soft.RenderToPNG(win, 2, png); err != nil {
+		t.Fatal(err)
+	}
+	root := win.TestRender(nil)
+	order := []string{
+		"settings-ai-enable",
+		"settings-ai-temp",
+		"settings-ai-tokens",
+		"settings-ai-echo",
+		"settings-ai-save",
+		"settings-ai-provider-add",
+		"settings-ai-provider-row-0",
+	}
+	var prevY float32 = -1
+	for _, leaf := range order {
+		ids := win.ResolveID(leaf)
+		if len(ids) == 0 {
+			t.Fatalf("missing control %s", leaf)
+		}
+		ly, ok := root.FindByID(ids[0])
+		if !ok {
+			t.Fatalf("layout missing %s", ids[0])
+		}
+		if ly.Shape.Y <= prevY {
+			t.Fatalf("%s Y=%.1f should be below previous Y=%.1f", leaf, ly.Shape.Y, prevY)
+		}
+		prevY = ly.Shape.Y
+	}
+
+	if err := win.TestClick("settings-ai-provider-add"); err != nil {
+		t.Fatal(err)
+	}
+	if len(st.AIProviders) != 2 || !st.AIProviders[1].Expanded || !st.AIProviders[1].IsNew {
+		t.Fatalf("expected second expanded new provider row, got %+v", st.AIProviders)
+	}
+	root = win.TestRender(nil)
+	if ids := win.ResolveID("settings-ai-provider-save-1"); len(ids) == 0 {
+		t.Fatal("expected save button on expanded new provider row")
+	} else if _, ok := root.FindByID(ids[0]); !ok {
+		t.Fatal("expanded provider save button not laid out")
+	}
+}

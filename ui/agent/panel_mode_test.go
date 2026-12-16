@@ -314,7 +314,12 @@ func readyComposer(t *testing.T) (*app.State, *app.Controller, *config.Store) {
 	t.Helper()
 	store := &config.Store{Config: &config.Config{
 		General: config.GeneralConfig{UserDataDir: t.TempDir()},
-		AI:      ai.Config{Enabled: true, Provider: ai.ProviderOpenAI, Model: "gpt-4o"},
+		AI: ai.Config{
+			Enabled: true,
+			Providers: []ai.ProviderConfig{
+				{ID: "p1", Provider: ai.ProviderOpenAI, Model: "gpt-4o"},
+			},
+		},
 	}}
 	svc := agent.New(agent.Deps{Store: store, Logger: zap.NewNop()})
 	ctrl := app.NewController(nil, nil, zap.NewNop())

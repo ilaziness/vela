@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/pelletier/go-toml/v2"
 	"go.uber.org/zap"
@@ -31,7 +32,8 @@ type LocalState struct {
 
 // AILocal is the assistant section of local-state.toml.
 type AILocal struct {
-	AgentMode string `toml:"agent_mode,omitempty"`
+	AgentMode          string `toml:"agent_mode,omitempty"`
+	SelectedProviderID string `toml:"selected_provider_id,omitempty"`
 }
 
 // WindowGeometry is main-window size/maximised flag.
@@ -192,6 +194,26 @@ func (s *Store) SetAgentMode(mode string) error {
 		return nil
 	}
 	s.local.AI.AgentMode = mode
+	return s.writeLocalStateLocked()
+}
+
+// AgentProviderID returns the last selected AI provider ID from local-state.toml.
+func (s *Store) AgentProviderID() string {
+	s.localMu.Lock()
+	id := s.local.AI.SelectedProviderID
+	s.localMu.Unlock()
+	return strings.TrimSpace(id)
+}
+
+// SetAgentProviderID persists the last selected AI provider ID to local-state.toml.
+func (s *Store) SetAgentProviderID(id string) error {
+	id = strings.TrimSpace(id)
+	s.localMu.Lock()
+	defer s.localMu.Unlock()
+	if strings.TrimSpace(s.local.AI.SelectedProviderID) == id {
+		return nil
+	}
+	s.local.AI.SelectedProviderID = id
 	return s.writeLocalStateLocked()
 }
 

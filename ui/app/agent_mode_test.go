@@ -24,7 +24,12 @@ func TestAgentSetModeKeepsDraftAndPersists(t *testing.T) {
 	dir := t.TempDir()
 	store := &config.Store{Config: &config.Config{
 		General: config.GeneralConfig{UserDataDir: dir},
-		AI:      ai.Config{Enabled: true, Provider: ai.ProviderOpenAI, Model: "gpt-4o"},
+		AI: ai.Config{
+			Enabled: true,
+			Providers: []ai.ProviderConfig{
+				{ID: "p1", Provider: ai.ProviderOpenAI, Model: "gpt-4o"},
+			},
+		},
 	}}
 	c := NewController(nil, nil, zap.NewNop())
 	c.SetWindow(w)
@@ -66,7 +71,12 @@ func TestAgentSendClosesModeMenu(t *testing.T) {
 	dir := t.TempDir()
 	store := &config.Store{Config: &config.Config{
 		General: config.GeneralConfig{UserDataDir: dir},
-		AI:      ai.Config{Enabled: true, Provider: ai.ProviderOpenAI, Model: "gpt-4o"},
+		AI: ai.Config{
+			Enabled: true,
+			Providers: []ai.ProviderConfig{
+				{ID: "p1", Provider: ai.ProviderOpenAI, Model: "gpt-4o"},
+			},
+		},
 	}}
 	db := database.NewDatabase(dir, zap.NewNop())
 	if err := db.Initialize(); err != nil {
@@ -97,7 +107,12 @@ func TestAgentModeShortcutInactiveWithoutFocus(t *testing.T) {
 	w := newTestWindow(t, st)
 	store := &config.Store{Config: &config.Config{
 		General: config.GeneralConfig{UserDataDir: t.TempDir()},
-		AI:      ai.Config{Enabled: true, Provider: ai.ProviderOpenAI, Model: "gpt-4o"},
+		AI: ai.Config{
+			Enabled: true,
+			Providers: []ai.ProviderConfig{
+				{ID: "p1", Provider: ai.ProviderOpenAI, Model: "gpt-4o"},
+			},
+		},
 	}}
 	c := NewController(nil, nil, zap.NewNop())
 	c.SetWindow(w)

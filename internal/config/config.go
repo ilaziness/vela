@@ -260,11 +260,13 @@ func Load(logger *zap.Logger) (*Store, error) {
 	finalConfig := defaultConfig
 	finalConfig.General.UserDataDir = userDataDir
 
+	aiMigrated := false
 	if data, err := os.ReadFile(userConfigPath); err == nil {
 		if err = toml.Unmarshal(data, finalConfig); err != nil {
 			logger.Error("unmarshal user config failed", zap.Error(err))
 		}
 		finalConfig.SSH.Normalize()
+		aiMigrated = finalConfig.AI.Normalize()
 	} else if os.IsNotExist(err) {
 		if data, err := toml.Marshal(finalConfig); err == nil {
 			_ = os.WriteFile(userConfigPath, data, 0600)
@@ -283,6 +285,11 @@ func Load(logger *zap.Logger) (*Store, error) {
 		appConfigFile:  appConfigPath,
 		localStateFile: filepath.Join(userDataDir, LocalStateFileName),
 		logger:         logger,
+	}
+	if aiMigrated {
+		if err := store.Save(); err != nil {
+			logger.Warn("save migrated ai config failed", zap.Error(err))
+		}
 	}
 	store.LoadLocalState()
 	return store, nil

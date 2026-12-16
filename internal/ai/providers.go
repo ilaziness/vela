@@ -27,6 +27,29 @@ func (p Provider) NeedsAPIKey() bool {
 	}
 }
 
+// ProviderLabel returns the human-readable label for a provider.
+func ProviderLabel(p Provider) string {
+	for _, info := range GetAllProviders() {
+		if info.Name == string(p) {
+			return info.Label
+		}
+	}
+	if p == "" {
+		return "OpenAI"
+	}
+	return string(p)
+}
+
+// ProviderNeedsEndpoint reports whether the provider requires an endpoint URL.
+func ProviderNeedsEndpoint(p Provider) bool {
+	for _, info := range GetAllProviders() {
+		if info.Name == string(p) {
+			return info.NeedsEndpoint
+		}
+	}
+	return false
+}
+
 // GetAllProviders 获取所有支持的供应商列表
 func GetAllProviders() []ProviderInfo {
 	return []ProviderInfo{

@@ -17,6 +17,12 @@ func TestHasEncryptedSecretsConfig(t *testing.T) {
 	if !HasEncryptedSecrets(store, nil) {
 		t.Fatal("API key ciphertext should count")
 	}
+	store2 := &config.Store{Config: &config.Config{
+		AI: ai.Config{Providers: []ai.ProviderConfig{{ID: "p1", Provider: ai.ProviderOpenAI, APIKeyEncrypted: "cipher"}}},
+	}}
+	if !HasEncryptedSecrets(store2, nil) {
+		t.Fatal("multi-provider API key ciphertext should count")
+	}
 }
 
 func TestProbePasswordConfig(t *testing.T) {
@@ -25,7 +31,7 @@ func TestProbePasswordConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := &config.Store{Config: &config.Config{
-		AI: ai.Config{APIKeyEncrypted: enc},
+		AI: ai.Config{Providers: []ai.ProviderConfig{{ID: "p1", Provider: ai.ProviderOpenAI, APIKeyEncrypted: enc}}},
 	}}
 	if !ProbePassword(store, nil, "master") {
 		t.Fatal("correct password should probe ok")

@@ -3,8 +3,10 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/pelletier/go-toml/v2"
 	"go.uber.org/zap"
 )
 
@@ -200,5 +202,78 @@ func TestRememberDialogPath(t *testing.T) {
 	store.RememberDialogPath(picked)
 	if got := store.LastDialogDir(); got != picked {
 		t.Fatalf("dir got %q", got)
+	}
+}
+
+func TestAgentProviderIDPersistence(t *testing.T) {
+	dir := t.TempDir()
+	store := &Store{
+		Config: &Config{General: GeneralConfig{UserDataDir: dir}},
+		logger: zap.NewNop(),
+	}
+	if got := store.AgentProviderID(); got != "" {
+		t.Fatalf("initial AgentProviderID = %q, want empty", got)
+	}
+	if err := store.SetAgentProviderID("prov-2"); err != nil {
+		t.Fatal(err)
+	}
+	reloaded := &Store{
+		Config: &Config{General: GeneralConfig{UserDataDir: dir}},
+		logger: zap.NewNop(),
+	}
+	reloaded.LoadLocalState()
+	if got := reloaded.AgentProviderID(); got != "prov-2" {
+		t.Fatalf("reloaded AgentProviderID = %q, want prov-2", got)
+	}
+}
+
+func TestLegacyAIConfigMigrationRemovesOldFormatKeys(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, FileName)
+	legacy := `[ai]
+enabled = true
+provider = "openai"
+model = "gpt-4o"
+api_key_encrypted = "cipher-abc"
+endpoint = "https://api.openai.com/v1"
+temperature = 0.5
+max_tokens = 4096
+`
+	if err := os.WriteFile(cfgPath, []byte(legacy), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := Default()
+	data, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := toml.Unmarshal(data, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.AI.Normalize() {
+		t.Fatal("expected legacy AI config migration")
+	}
+	store := &Store{
+		Config:         cfg,
+		userConfigFile: cfgPath,
+		logger:         zap.NewNop(),
+	}
+	if err := store.Save(); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(saved)
+	if !strings.Contains(text, "[[ai.providers]]") || !strings.Contains(text, "gpt-4o") || !strings.Contains(text, "cipher-abc") {
+		t.Fatalf("expected migrated [[ai.providers]] with preserved data, got:\n%s", text)
+	}
+	_, afterAI, _ := strings.Cut(text, "\n[ai]\n")
+	aiSection, _, _ := strings.Cut(afterAI, "\n[")
+	for _, oldLine := range []string{"provider =", "model =", "api_key_encrypted =", "endpoint ="} {
+		if strings.Contains(aiSection, oldLine) {
+			t.Fatalf("legacy field %q still present in [ai]:\n%s", oldLine, aiSection)
+		}
 	}
 }

@@ -31,17 +31,25 @@ const (
 	aiTabMCPServer = "server"
 )
 
+// AIProviderDraft holds one provider row's editable draft and expand state.
+type AIProviderDraft struct {
+	Config   ai.ProviderConfig
+	Expanded bool
+	IsNew    bool
+}
+
 // State is per-settings-window draft + list cache (independent of app.State).
 type State struct {
 	ActiveNav string
 	Busy      bool
 
-	General  config.GeneralConfig
-	Terminal config.TerminalConfig
-	SSH      config.SSHConfig
-	Sync     sync.SyncConfig
-	AI       ai.Config
-	AITab    string
+	General     config.GeneralConfig
+	Terminal    config.TerminalConfig
+	SSH         config.SSHConfig
+	Sync        sync.SyncConfig
+	AI          ai.Config
+	AIProviders []AIProviderDraft
+	AITab       string
 
 	// SyncBackups mirrors the *saved* sync config (d.Store.Config.Sync),
 	// not the draft form above it.
@@ -93,6 +101,11 @@ func (s *State) ensureLoaded(d *Deps) {
 	s.AI.APIKey = ""
 	s.AI.WebSearch.APIKey = ""
 	s.AI.MCPServer.AccessKey = ""
+	s.AIProviders = make([]AIProviderDraft, 0, len(cfg.AI.Providers))
+	for _, p := range cfg.AI.Providers {
+		p.APIKey = ""
+		s.AIProviders = append(s.AIProviders, AIProviderDraft{Config: p})
+	}
 	s.MCPKeyCleared = false
 	s.AITab = aiTabGeneral
 	s.KeyGenAlgo = "ed25519"

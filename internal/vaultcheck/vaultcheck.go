@@ -18,6 +18,11 @@ func HasEncryptedSecrets(cfgStore *config.Store, db *database.Database) bool {
 		if strings.TrimSpace(aiCfg.APIKeyEncrypted) != "" || strings.TrimSpace(aiCfg.WebSearch.APIKeyEncrypted) != "" {
 			return true
 		}
+		for _, p := range aiCfg.Providers {
+			if strings.TrimSpace(p.APIKeyEncrypted) != "" {
+				return true
+			}
+		}
 		syncCfg := cfgStore.Config.Sync
 		if strings.TrimSpace(syncCfg.SelfHosted.UserKeyEncrypted) != "" ||
 			strings.TrimSpace(syncCfg.WebDAV.PasswordEncrypted) != "" ||
@@ -66,6 +71,11 @@ func ProbePassword(cfgStore *config.Store, db *database.Database, password strin
 		aiCfg := cfgStore.Config.AI
 		if try(aiCfg.APIKeyEncrypted) || try(aiCfg.WebSearch.APIKeyEncrypted) {
 			return true
+		}
+		for _, p := range aiCfg.Providers {
+			if try(p.APIKeyEncrypted) {
+				return true
+			}
 		}
 		syncCfg := cfgStore.Config.Sync
 		if try(syncCfg.SelfHosted.UserKeyEncrypted) ||

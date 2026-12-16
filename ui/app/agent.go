@@ -27,6 +27,11 @@ func (c *Controller) SetAgent(s *agent.Service) {
 
 // AgentReloadConfig hot-swaps the engine after settings save AI config.
 func (c *Controller) AgentReloadConfig() {
+	if w := c.Window(); w != nil {
+		w.QueueCommand(func(win *gui.Window) {
+			c.syncAgentProviderSelection(gui.State[State](win))
+		})
+	}
 	svc := c.agentService()
 	if svc == nil {
 		return
@@ -38,15 +43,85 @@ func (c *Controller) AgentReloadConfig() {
 	}()
 }
 
-// AgentServiceReady reports whether the agent backend is wired and AI is
-// enabled in settings.
+// AgentServiceReady reports whether the agent backend is wired, AI is
+// enabled in settings, and at least one provider is configured.
 func (c *Controller) AgentServiceReady() bool {
 	svc := c.agentService()
 	if svc == nil {
 		return false
 	}
 	cfg, err := svc.GetConfig()
-	return err == nil && cfg != nil && cfg.Enabled
+	return err == nil && cfg != nil && cfg.Enabled && len(cfg.Providers) > 0
+}
+
+// AgentProviderOptions returns dropdown options for the sidebar model selector.
+func (c *Controller) AgentProviderOptions() []gui.SelectOption {
+	svc := c.agentService()
+	if svc == nil {
+		return nil
+	}
+	cfg, err := svc.GetConfig()
+	if err != nil || cfg == nil || len(cfg.Providers) == 0 {
+		return nil
+	}
+	opts := make([]gui.SelectOption, 0, len(cfg.Providers))
+	for _, p := range cfg.Providers {
+		model := strings.TrimSpace(p.Model)
+		if model == "" {
+			model = string(p.Provider)
+		}
+		label := model + " · " + ai.ProviderLabel(p.Provider)
+		opts = append(opts, gui.SelectOption{Label: label, Value: p.ID})
+	}
+	return opts
+}
+
+func (c *Controller) syncAgentProviderSelection(st *State) {
+	if st == nil || c == nil {
+		return
+	}
+	svc := c.agentService()
+	if svc == nil {
+		return
+	}
+	cfg, err := svc.GetConfig()
+	if err != nil || cfg == nil || len(cfg.Providers) == 0 {
+		st.AgentSelectedProviderID = ""
+		return
+	}
+	want := strings.TrimSpace(st.AgentSelectedProviderID)
+	if want == "" && c.store != nil {
+		want = c.store.AgentProviderID()
+	}
+	if p, ok := cfg.ProviderByID(want); ok {
+		st.AgentSelectedProviderID = p.ID
+		return
+	}
+	first := cfg.Providers[0].ID
+	st.AgentSelectedProviderID = first
+	if c.store != nil {
+		if err := c.store.SetAgentProviderID(first); err != nil && c.logger != nil {
+			c.logger.Warn("persist default agent provider", zap.Error(err))
+		}
+	}
+}
+
+// AgentSetProvider selects the active AI provider/model and persists it.
+func (c *Controller) AgentSetProvider(w *gui.Window, providerID string) {
+	if c == nil || w == nil {
+		return
+	}
+	st := gui.State[State](w)
+	providerID = strings.TrimSpace(providerID)
+	if providerID == "" || st.AgentSelectedProviderID == providerID {
+		return
+	}
+	st.AgentSelectedProviderID = providerID
+	if c.store != nil {
+		if err := c.store.SetAgentProviderID(providerID); err != nil && c.logger != nil {
+			c.logger.Warn("persist agent provider", zap.Error(err))
+		}
+	}
 }
 
 func (c *Controller) agentService() *agent.Service {
@@ -98,6 +173,7 @@ func (c *Controller) AgentToggle(w *gui.Window) {
 	st.AgentOpen = !st.AgentOpen
 	if st.AgentOpen {
 		c.restoreAgentMode(st)
+		c.syncAgentProviderSelection(st)
 		c.AgentEnsureLoaded(w)
 	}
 }
@@ -109,6 +185,7 @@ func (c *Controller) AgentOpenPanel(w *gui.Window) {
 		st.AgentOpen = true
 		c.restoreAgentMode(st)
 	}
+	c.syncAgentProviderSelection(st)
 	c.AgentEnsureLoaded(w)
 }
 
@@ -120,6 +197,7 @@ func (c *Controller) AgentEnsureLoaded(w *gui.Window) {
 	if svc == nil {
 		return
 	}
+	c.syncAgentProviderSelection(st)
 	if st.AgentChat != nil && st.AgentChat.SessionID == st.AgentSessionID && st.AgentSessionID != "" {
 		return
 	}
@@ -297,7 +375,7 @@ func (c *Controller) AgentSend(text string, atts []agentmodel.Attachment) {
 	send := func(*gui.Window) {
 		c.agentSendUnlocked(text, copied)
 	}
-	if svc.NeedsVault() {
+	if svc.NeedsVaultForProvider(st.AgentSelectedProviderID) {
 		c.withVault(w, i18n.T("password.decrypt_api_key"), send, func(win *gui.Window) {
 			restoreAgentComposer(win, text, copied)
 		})
@@ -330,6 +408,7 @@ func (c *Controller) agentSendUnlocked(text string, atts []agentmodel.Attachment
 	chat.BeginRun("")
 	dataDir := c.userDataDir()
 	reqAtts := chatAttachmentsFromUI(atts)
+	providerID := st.AgentSelectedProviderID
 	go func() {
 		_, err := svc.Chat(&agent.ChatRequest{
 			SessionID:   chat.SessionID,
@@ -337,6 +416,7 @@ func (c *Controller) agentSendUnlocked(text string, atts []agentmodel.Attachment
 			Attachments: reqAtts,
 			SSHContext:  sshCtx,
 			Mode:        mode,
+			ProviderID:  providerID,
 		})
 		cancelled := errors.Is(err, agent.ErrGenerationStopped)
 		// Only pasted DataURLs need a post-send Path swap; picker paths are final.

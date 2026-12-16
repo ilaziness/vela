@@ -61,14 +61,20 @@ func (e *AIEngine) SetUserDataDir(dir string) {
 	e.mu.Unlock()
 }
 
-// Init initializes Genkit plugins, models, and tools.
+// Init initializes Genkit plugins, models, and tools using the default resolved provider.
 func (e *AIEngine) Init(ctx context.Context, cfg *Config) error {
+	p, _ := cfg.ResolveProvider("")
+	return e.InitWithProvider(ctx, cfg, p)
+}
+
+// InitWithProvider initializes Genkit plugins, models, and tools for the given provider.
+func (e *AIEngine) InitWithProvider(ctx context.Context, cfg *Config, p ProviderConfig) error {
 	var ollamaPlugin *ollama.Ollama
 	var g *genkit.Genkit
 
-	switch cfg.Provider {
+	switch p.Provider {
 	case ProviderOllama:
-		endpoint := cfg.Endpoint
+		endpoint := p.Endpoint
 		if endpoint == "" {
 			endpoint = "http://localhost:11434"
 		}
@@ -79,38 +85,38 @@ func (e *AIEngine) Init(ctx context.Context, cfg *Config) error {
 		g = genkit.Init(ctx, genkit.WithPlugins(ollamaPlugin))
 
 	case ProviderGoogle:
-		g = genkit.Init(ctx, genkit.WithPlugins(&googlegenai.GoogleAI{APIKey: cfg.APIKey}))
+		g = genkit.Init(ctx, genkit.WithPlugins(&googlegenai.GoogleAI{APIKey: p.APIKey}))
 
 	case ProviderOpenAI:
 		g = genkit.Init(ctx, genkit.WithPlugins(&openai.OpenAI{
-			APIKey: cfg.APIKey,
+			APIKey: p.APIKey,
 		}))
 
 	case ProviderOpenAICompatible:
-		if cfg.Endpoint == "" {
+		if p.Endpoint == "" {
 			return fmt.Errorf("endpoint is required for openai_compatible")
 		}
 		g = genkit.Init(ctx, genkit.WithPlugins(&compat_oai.OpenAICompatible{
 			Provider: "custom",
-			APIKey:   cfg.APIKey,
-			BaseURL:  cfg.Endpoint,
+			APIKey:   p.APIKey,
+			BaseURL:  p.Endpoint,
 		}))
 
 	default:
-		return fmt.Errorf("unsupported provider: %s", cfg.Provider)
+		return fmt.Errorf("unsupported provider: %s", p.Provider)
 	}
 
-	if cfg.Provider == ProviderOllama {
+	if p.Provider == ProviderOllama {
 		if ollamaPlugin == nil {
 			return fmt.Errorf("ollama plugin not initialized")
 		}
 		ollamaPlugin.DefineModel(g, ollama.ModelDefinition{
-			Name: cfg.Model,
+			Name: p.Model,
 			Type: "chat",
 		}, nil)
 	}
 
-	modelName, err := resolveModelName(cfg)
+	modelName, err := resolveProviderModelName(p)
 	if err != nil {
 		return err
 	}
@@ -121,7 +127,7 @@ func (e *AIEngine) Init(ctx context.Context, cfg *Config) error {
 	e.genkit = g
 	e.config = cfg
 	e.modelName = modelName
-	e.genConfig = cfg.buildGenConfig()
+	e.genConfig = cfg.buildGenConfigFor(p)
 	e.tools = tools
 	userDataDir := e.userDataDir
 	mcp := e.mcp
@@ -203,8 +209,17 @@ func (e *AIEngine) IsEnabled() bool {
 	return e.config.Enabled && e.genkit != nil
 }
 
-// SetConfig 更新配置
+// SetConfig 更新配置（使用默认解析的服务商）。
 func (e *AIEngine) SetConfig(cfg *Config) error {
+	var p ProviderConfig
+	if cfg != nil {
+		p, _ = cfg.ResolveProvider("")
+	}
+	return e.SetConfigWithProvider(cfg, p)
+}
+
+// SetConfigWithProvider 使用指定服务商配置更新或停用引擎。
+func (e *AIEngine) SetConfigWithProvider(cfg *Config, p ProviderConfig) error {
 	if cfg == nil || !cfg.Enabled {
 		if cfg == nil {
 			cfg = &Config{Enabled: false}
@@ -221,7 +236,7 @@ func (e *AIEngine) SetConfig(cfg *Config) error {
 		e.PublishBuiltinFromConfig(cfg)
 		return nil
 	}
-	return e.Init(context.Background(), cfg)
+	return e.InitWithProvider(context.Background(), cfg, p)
 }
 
 // GetConfig 获取当前配置
@@ -335,15 +350,15 @@ func (e *AIEngine) ListMCPServers() ([]MCPServerInfo, error) {
 	return mcp.List(), nil
 }
 
-func resolveModelName(cfg *Config) (string, error) {
-	name := strings.TrimSpace(cfg.Model)
+func resolveProviderModelName(p ProviderConfig) (string, error) {
+	name := strings.TrimSpace(p.Model)
 	if name == "" {
 		return "", fmt.Errorf("model is required")
 	}
 	if strings.Contains(name, "/") {
 		return name, nil
 	}
-	switch cfg.Provider {
+	switch p.Provider {
 	case ProviderOllama:
 		return "ollama/" + name, nil
 	case ProviderOpenAI:
@@ -353,6 +368,6 @@ func resolveModelName(cfg *Config) (string, error) {
 	case ProviderGoogle:
 		return "googleai/" + name, nil
 	default:
-		return "", fmt.Errorf("unsupported provider: %s", cfg.Provider)
+		return "", fmt.Errorf("unsupported provider: %s", p.Provider)
 	}
 }

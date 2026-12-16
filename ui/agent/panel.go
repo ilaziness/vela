@@ -949,11 +949,13 @@ func composer(w *gui.Window, ctrl *app.Controller, st *app.State, chat *model.Ch
 		},
 	})
 
+	modelOpts := ctrl.AgentProviderOptions()
+	hasModels := len(modelOpts) > 0
 	action := gui.Button(gui.ButtonCfg{
 		ID:            "agent-send",
 		Variant:       gui.ButtonPrimary,
 		FocusDisabled: true,
-		Disabled:      !svcReady || (!running && strings.TrimSpace(st.AgentDraft) == ""),
+		Disabled:      !svcReady || (!running && (!hasModels || strings.TrimSpace(st.AgentDraft) == "")),
 		Content: []gui.View{
 			gui.Text(gui.TextCfg{
 				Text:      map[bool]string{true: gui.IconStop, false: gui.IconPaperPlane}[running],
@@ -998,6 +1000,35 @@ func composer(w *gui.Window, ctrl *app.Controller, st *app.State, chat *model.Ch
 		},
 	})
 
+	var selectedModel []string
+	if st.AgentSelectedProviderID != "" {
+		selectedModel = []string{st.AgentSelectedProviderID}
+	} else if len(modelOpts) > 0 {
+		selectedModel = []string{modelOpts[0].Value}
+	}
+	modelSelect := gui.Select(gui.SelectCfg{
+		ID:            "agent-model-select",
+		Options:       modelOpts,
+		Selected:      selectedModel,
+		Placeholder:   i18n.T("settings.ai.select_model"),
+		Sizing:        gui.FillFit,
+		MinWidth:      40,
+		MaxWidth:      160,
+		NoWrap:        true,
+		FloatZIndex:   20,
+		Padding:       gui.PadVH(4, 6),
+		FocusDisabled: true,
+		Disabled:      !svcReady || running || !hasModels,
+		A11YCfg:       gui.A11YCfg{A11YLabel: i18n.T("settings.ai.select_model")},
+		OnSelect: func(vals []string, ctx gui.EventCtx) {
+			ctx.Consume()
+			closeAgentModeMenu(ctx.Window)
+			if len(vals) > 0 {
+				ctrl.AgentSetProvider(ctx.Window, vals[0])
+			}
+		},
+	})
+
 	body := []gui.View{}
 	if row := draftAttachRow(ctrl, st.AgentAttachments); row != nil {
 		body = append(body, row)
@@ -1005,13 +1036,15 @@ func composer(w *gui.Window, ctrl *app.Controller, st *app.State, chat *model.Ch
 	body = append(body,
 		input,
 		gui.Row(layout.Flush(gui.ContainerCfg{
-			ID:     "agent-composer-actions",
-			Sizing: gui.FillFit,
-			VAlign: gui.VAlignMiddle,
+			ID:      "agent-composer-actions",
+			Sizing:  gui.FillFit,
+			Spacing: gui.SpacingTight,
+			VAlign:  gui.VAlignMiddle,
 			Content: []gui.View{
 				attachBtn,
 				modeSwitch(ctrl, st, !svcReady || running),
 				gui.Row(layout.Flush(gui.ContainerCfg{Sizing: gui.FillFit})),
+				modelSelect,
 				action,
 			},
 		})),
