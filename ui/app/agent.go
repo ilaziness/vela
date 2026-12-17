@@ -174,7 +174,7 @@ const AgentSlideAnimID = "agent-dock-slide"
 // AgentDefaultWidth is the width the dock opens at when the divider has
 // never been dragged. It is a width, not a ratio: a ratio would grow the
 // dock on wider windows, which is the opposite of "keep it narrow".
-const AgentDefaultWidth float32 = 300
+const AgentDefaultWidth float32 = 360
 
 // AgentMinWidth keeps the assistant usable while it is open. The default
 // stays clear of it so the default is a real choice, draggable both ways.

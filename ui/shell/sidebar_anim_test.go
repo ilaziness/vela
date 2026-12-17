@@ -169,7 +169,10 @@ func TestAgentCloseKeepsContentDuringSlide(t *testing.T) {
 	view := func(win *gui.Window) gui.View {
 		return shell.Root(win, &app.Controller{}, shell.Chrome{})
 	}
-	open := w.TestRender(view)
+	// First frame reports the stage width; the second resolves the pixel
+	// default into its share of the split.
+	_ = w.TestRender(view)
+	open := w.TestRender(nil)
 	if _, ok := findID(open, "agent-panel"); !ok {
 		t.Fatal("agent-panel missing while open")
 	}

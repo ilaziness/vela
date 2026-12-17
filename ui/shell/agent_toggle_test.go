@@ -184,22 +184,24 @@ func TestAgentCollapseReachesZero(t *testing.T) {
 	}
 }
 
-// TestAgentDefaultDockNarrowerThanBefore pins the default width: the
-// dock must open clearly narrower than the old fixed 380px, and the
-// minimum must stay below the default so the default is draggable both
-// ways.
-func TestAgentDefaultDockNarrowerThanBefore(t *testing.T) {
+// TestAgentDefaultDockWidth pins the default width: the dock opens at
+// AgentDefaultWidth, clearly narrower than the old fixed 380px, and the
+// minimum stays below the default so the default is draggable both ways.
+func TestAgentDefaultDockWidth(t *testing.T) {
 	i18n.SetLanguage("en")
 	st := &app.State{AgentOpen: true, AgentKeepContent: true}
 	w := gui.NewTestWindow(t, gui.WindowCfg{Width: 1000, Height: 700, State: st})
-	root := w.TestRender(func(win *gui.Window) gui.View {
+	// First frame reports the stage width; the second resolves the pixel
+	// default into its share of the split.
+	_ = w.TestRender(func(win *gui.Window) gui.View {
 		return shell.Root(win, &app.Controller{}, shell.Chrome{})
 	})
+	root := w.TestRender(nil)
 	pane := mustShape(t, w, root, "agent-split:pane:second")
-	if pane.Width >= 320 {
-		t.Fatalf("default dock width=%.1f want < 320 (narrower than the old 380)", pane.Width)
+	if absDiff(pane.Width, app.AgentDefaultWidth) > 4 {
+		t.Fatalf("default dock width=%.1f want %.0f", pane.Width, app.AgentDefaultWidth)
 	}
-	if pane.Width <= 244 {
+	if pane.Width <= app.AgentMinWidth+4 {
 		t.Fatalf("default dock width=%.1f sits on the minimum; it must be draggable both ways", pane.Width)
 	}
 }

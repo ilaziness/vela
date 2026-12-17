@@ -175,7 +175,11 @@ func fadeSubtree(layout *gui.Layout, alpha float32) {
 // the content would shrink with the slot, reflow every frame, and Side
 // would be inert.
 func pinnedPanelContent(width float32, content ...gui.View) []gui.View {
-	return []gui.View{gui.Column(flush(gui.ContainerCfg{
+	// A Row, not a Column: the panel and its trailing divider sit side by
+	// side. Stacking them vertically made each Fill-height child take half
+	// the dock, so the quick-connect tree ended mid-panel with its
+	// scrollbar floating in the middle.
+	return []gui.View{gui.Row(flush(gui.ContainerCfg{
 		Sizing:  gui.FixedFill,
 		Width:   width,
 		Content: content,
