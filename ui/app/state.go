@@ -167,9 +167,15 @@ type State struct {
 	// so close animations still have Panel content while Open flips to
 	// false (same role as Tab.LastRightTool for tool panels).
 	AgentKeepContent bool
-	// AgentRatio is the first-pane share of the agent split, written by
-	// dragging its divider. Zero means never dragged (default split).
+	// AgentRatio is the first-pane share of the agent split currently
+	// rendered. A drag writes it, and so does the open/close slide, so
+	// the dock has one animated value rather than two competing ones.
 	AgentRatio float32
+	// AgentDockRatio is the split the user dragged the divider to, and
+	// the target the dock reopens at. Kept apart from AgentRatio so a
+	// slide does not overwrite the user's preference. Zero means never
+	// dragged.
+	AgentDockRatio float32
 	// AgentSessionID selects the active AI chat session.
 	AgentSessionID string
 	// AgentSessions feeds the session picker list.

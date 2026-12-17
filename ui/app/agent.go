@@ -172,8 +172,8 @@ func (c *Controller) applySessionTitle(st *State, sessionID, title string) {
 const AgentSlideAnimID = "agent-dock-slide"
 
 // AgentDefaultRatio is the first-pane share the dock opens at when the
-// divider has never been dragged (~35% of the stage for the assistant).
-const AgentDefaultRatio float32 = 0.65
+// divider has never been dragged (~30% of the stage for the assistant).
+const AgentDefaultRatio float32 = 0.70
 
 // ClampAgentRatio keeps the assistant usable: the first pane keeps at
 // least 40% and the dock at most 5% of the split.
@@ -187,11 +187,29 @@ func ClampAgentRatio(r float32) float32 {
 	return r
 }
 
-// AgentSplitRatio is the first-pane share to render: the stored drag
-// ratio, or the default when the divider was never dragged.
+// AgentSplitRatio is the first-pane share to render. AgentRatio holds
+// the live value (the slide writes it every frame); AgentDockRatio is
+// the user's remembered drag target. A stored drag is clamped on write,
+// and a slide passes its raw value through so the dock can reach the
+// fully collapsed edge (ratio 1) mid-animation.
 func AgentSplitRatio(st *State) float32 {
 	if st.AgentRatio > 0 {
-		return ClampAgentRatio(st.AgentRatio)
+		if st.AgentRatio > 1 {
+			return 1
+		}
+		return st.AgentRatio
+	}
+	if st.AgentDockRatio > 0 {
+		return ClampAgentRatio(st.AgentDockRatio)
+	}
+	return AgentDefaultRatio
+}
+
+// AgentRestRatio is the share the dock settles at when open: the user's
+// remembered drag, or the default.
+func AgentRestRatio(st *State) float32 {
+	if st.AgentDockRatio > 0 {
+		return ClampAgentRatio(st.AgentDockRatio)
 	}
 	return AgentDefaultRatio
 }
@@ -221,19 +239,25 @@ func (c *Controller) AgentToggle(w *gui.Window) {
 }
 
 // slideAgentDock animates the divider between open and closed. It moves
-// the same Splitter ratio the drag writes, so the slide and the user's
+// the same Splitter ratio a drag writes, so the slide and the user's
 // resize share one value instead of two competing ones.
+//
+// The starting value is written before the tween is added: the frame
+// that runs between the toggle and the first tween tick otherwise
+// renders whatever AgentRatio held (0 → the default), which showed the
+// dock popping to full width before sliding in.
 func (c *Controller) slideAgentDock(w *gui.Window, open bool) {
 	st := gui.State[State](w)
+	rest := AgentRestRatio(st)
 	var from, to float32
 	if open {
 		// Grow in from the collapsed edge to the remembered split.
-		from = 1
-		to = AgentSplitRatio(st)
+		from, to = 1, rest
 	} else {
-		from = AgentSplitRatio(st)
-		to = 1
+		// Slide out to the collapsed edge, starting where the dock is.
+		from, to = AgentSplitRatio(st), 1
 	}
+	st.AgentRatio = from
 	w.AnimationAdd(&gui.TweenAnimation{
 		AnimID:   AgentSlideAnimID,
 		From:     from,
@@ -245,10 +269,14 @@ func (c *Controller) slideAgentDock(w *gui.Window, open bool) {
 		},
 		OnDone: func(win *gui.Window) {
 			s := gui.State[State](win)
-			if !s.AgentOpen {
-				// Closed rest is the collapsed edge, not a stored ratio.
-				s.AgentRatio = 0
+			if s.AgentOpen {
+				// Land exactly on the user's split so the next drag
+				// starts from the visible edge.
+				s.AgentRatio = rest
+				return
 			}
+			// Closed rest is the collapsed edge, not a stored ratio.
+			s.AgentRatio = 0
 		},
 	})
 }

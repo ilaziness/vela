@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-gui-org/go-gui/gui"
 	"github.com/go-gui-org/go-gui/gui/backend/soft"
@@ -118,6 +119,88 @@ func TestAgentPanelGeometryFrameless(t *testing.T) {
 	if hdr.X <= tabs.X+tabs.Width/2 {
 		t.Fatalf("frameless agent-header X=%.1f not in the right half (tab w=%.1f)",
 			hdr.X, tabs.Width)
+	}
+}
+
+// TestAgentSlideStartsFromCollapsedEdge guards the pop-then-slide
+// regression: the frame right after the toggle must render the dock at
+// the collapsed edge, not at the resting width. Before this fix the
+// first frame used the default ratio and the dock jumped to ~280px
+// before animating.
+func TestAgentSlideStartsFromCollapsedEdge(t *testing.T) {
+	i18n.SetLanguage("en")
+	st := &app.State{AgentOpen: false, AgentKeepContent: true}
+	w := gui.NewTestWindow(t, gui.WindowCfg{Width: 1000, Height: 700, State: st})
+	_ = w.TestRender(func(win *gui.Window) gui.View {
+		return shell.Root(win, &app.Controller{}, shell.Chrome{})
+	})
+
+	ctrl := &app.Controller{}
+	ctrl.AgentToggle(w)
+	first := w.TestRender(nil)
+	pane := mustShape(t, w, first, "agent-split:pane:second")
+	if pane.Width > 2 {
+		t.Fatalf("first open frame dock width=%.1f want ~0 (must not jump to rest width)", pane.Width)
+	}
+
+	// It then grows monotonically to the resting width.
+	prev := pane.Width
+	for i := 0; i < 10; i++ {
+		w.TestStep(40 * time.Millisecond)
+		cur := mustShape(t, w, w.TestRender(nil), "agent-split:pane:second")
+		if cur.Width+1 < prev {
+			t.Fatalf("open slide went backwards: %.1f -> %.1f", prev, cur.Width)
+		}
+		prev = cur.Width
+	}
+	if prev < 200 {
+		t.Fatalf("open slide settled at %.1f, want the resting dock width", prev)
+	}
+}
+
+// TestAgentCollapseReachesZero checks the close slide is not pinned by
+// the pane minimum: it must pass well below MinSize instead of stopping
+// there and jumping.
+func TestAgentCollapseReachesZero(t *testing.T) {
+	i18n.SetLanguage("en")
+	st := &app.State{AgentOpen: true, AgentKeepContent: true}
+	w := gui.NewTestWindow(t, gui.WindowCfg{Width: 1000, Height: 700, State: st})
+	_ = w.TestRender(func(win *gui.Window) gui.View {
+		return shell.Root(win, &app.Controller{}, shell.Chrome{})
+	})
+
+	ctrl := &app.Controller{}
+	ctrl.AgentToggle(w)
+	var smallest float32 = 1 << 30
+	for i := 0; i < 12; i++ {
+		w.TestStep(40 * time.Millisecond)
+		cur := mustShape(t, w, w.TestRender(nil), "agent-split:pane:second")
+		if cur.Width < smallest {
+			smallest = cur.Width
+		}
+	}
+	if smallest > 2 {
+		t.Fatalf("close slide bottomed at %.1f; the pane minimum is pinning the collapse", smallest)
+	}
+}
+
+// TestAgentDefaultDockNarrowerThanBefore pins the default width: the
+// dock must open clearly narrower than the old fixed 380px, and the
+// minimum must stay below the default so the default is draggable both
+// ways.
+func TestAgentDefaultDockNarrowerThanBefore(t *testing.T) {
+	i18n.SetLanguage("en")
+	st := &app.State{AgentOpen: true, AgentKeepContent: true}
+	w := gui.NewTestWindow(t, gui.WindowCfg{Width: 1000, Height: 700, State: st})
+	root := w.TestRender(func(win *gui.Window) gui.View {
+		return shell.Root(win, &app.Controller{}, shell.Chrome{})
+	})
+	pane := mustShape(t, w, root, "agent-split:pane:second")
+	if pane.Width >= 320 {
+		t.Fatalf("default dock width=%.1f want < 320 (narrower than the old 380)", pane.Width)
+	}
+	if pane.Width <= 244 {
+		t.Fatalf("default dock width=%.1f sits on the minimum; it must be draggable both ways", pane.Width)
 	}
 }
 

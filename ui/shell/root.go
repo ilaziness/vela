@@ -21,7 +21,9 @@ import (
 const agentSidebarWidth float32 = 380
 
 // agentSidebarMinWidth keeps the assistant usable while it is open.
-const agentSidebarMinWidth float32 = 280
+// Kept below the default dock width so the default is a real choice the
+// user can drag either way, not a pinned minimum.
+const agentSidebarMinWidth float32 = 240
 
 // Root builds the edge-to-edge shell: icon rail | [bookmarks Sidebar] | main.
 func Root(w *gui.Window, ctrl *app.Controller, chrome Chrome) gui.View {
@@ -273,8 +275,14 @@ func agentDock(w *gui.Window, ctrl *app.Controller, st *app.State, first gui.Vie
 		},
 		Second: gui.SplitterPaneCfg{
 			Content: content,
-			MinSize: agentSidebarMinWidth,
 		},
+	}
+	// A minimum width applies only once the dock has settled open. During
+	// any slide the pane must be free to reach 0: a minimum would pin the
+	// collapse at 280px and then jump the rest, and it also stopped the
+	// open slide from starting at the collapsed edge.
+	if st.AgentOpen && !w.HasAnimation(app.AgentSlideAnimID) {
+		cfg.Second.MinSize = agentSidebarMinWidth
 	}
 	if !st.AgentOpen && !app.AgentClosing(w) {
 		// Closed: the second pane sits at zero width and the handle is
@@ -296,7 +304,10 @@ func agentDock(w *gui.Window, ctrl *app.Controller, st *app.State, first gui.Vie
 		// Dragging stores the user's split; the open animation must not
 		// fight it, so the tween is dropped once the user takes over.
 		ctx.Window.AnimationRemove(app.AgentSlideAnimID)
-		gui.State[app.State](ctx.Window).AgentRatio = app.ClampAgentRatio(r)
+		s := gui.State[app.State](ctx.Window)
+		r = app.ClampAgentRatio(r)
+		s.AgentDockRatio = r
+		s.AgentRatio = r
 	}
 	return gui.Splitter(cfg)
 }
