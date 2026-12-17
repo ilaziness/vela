@@ -15,16 +15,6 @@ import (
 	tunnelui "github.com/ilaziness/vela/ui/tunnel"
 )
 
-// agentSidebarWidth is the default width the assistant dock opens at;
-// the divider can then be dragged from there. Kept as a width because
-// the dock's default share is expressed as a ratio of the stage.
-const agentSidebarWidth float32 = 380
-
-// agentSidebarMinWidth keeps the assistant usable while it is open.
-// Kept below the default dock width so the default is a real choice the
-// user can drag either way, not a pinned minimum.
-const agentSidebarMinWidth float32 = 240
-
 // Root builds the edge-to-edge shell: icon rail | [bookmarks Sidebar] | main.
 func Root(w *gui.Window, ctrl *app.Controller, chrome Chrome) gui.View {
 	st := gui.State[app.State](w)
@@ -279,10 +269,10 @@ func agentDock(w *gui.Window, ctrl *app.Controller, st *app.State, first gui.Vie
 	}
 	// A minimum width applies only once the dock has settled open. During
 	// any slide the pane must be free to reach 0: a minimum would pin the
-	// collapse at 280px and then jump the rest, and it also stopped the
-	// open slide from starting at the collapsed edge.
-	if st.AgentOpen && !w.HasAnimation(app.AgentSlideAnimID) {
-		cfg.Second.MinSize = agentSidebarMinWidth
+	// collapse and then jump the rest, and it also stopped the open slide
+	// from starting at the collapsed edge.
+	if st.AgentOpen && !app.AgentSliding(w) {
+		cfg.Second.MinSize = app.AgentMinWidth
 	}
 	if !st.AgentOpen && !app.AgentClosing(w) {
 		// Closed: the second pane sits at zero width and the handle is
@@ -294,20 +284,28 @@ func agentDock(w *gui.Window, ctrl *app.Controller, st *app.State, first gui.Vie
 		cfg.HandleSize = gui.SomeF(1)
 		cfg.ColorHandle = gui.ColorTransparent
 		cfg.ColorGrip = gui.ColorTransparent
-		return gui.Splitter(cfg)
+		return agentDockStage(gui.Splitter(cfg))
 	}
 	// Open, or still sliding closed: render the animated ratio so the
 	// slide is visible rather than snapping shut.
 	cfg.Ratio = gui.SomeF(app.AgentSplitRatio(st))
 	cfg.HandleSize = gui.SomeF(4)
 	cfg.OnChange = func(r float32, _ gui.SplitterCollapsed, ctx gui.EventCtx) {
-		// Dragging stores the user's split; the open animation must not
-		// fight it, so the tween is dropped once the user takes over.
-		ctx.Window.AnimationRemove(app.AgentSlideAnimID)
-		s := gui.State[app.State](ctx.Window)
-		r = app.ClampAgentRatio(r)
-		s.AgentDockRatio = r
-		s.AgentRatio = r
+		// The dock owns what a drag means; the shell only reports it.
+		app.AgentDockDragged(ctx.Window, r)
 	}
-	return gui.Splitter(cfg)
+	return agentDockStage(gui.Splitter(cfg))
+}
+
+// agentDockStage reports the dock's laid-out width to the app, which
+// needs it to turn the default pixel width into a share. The splitter
+// owns its own AmendLayout, so the report rides on a wrapper.
+func agentDockStage(inner gui.View) gui.View {
+	return gui.Column(flush(gui.ContainerCfg{
+		Sizing:  gui.FillFill,
+		Content: []gui.View{inner},
+		AmendLayout: func(ctx gui.EventCtx) {
+			app.AgentNoteStageWidth(ctx.Window, ctx.Layout.Shape.Width)
+		},
+	}))
 }

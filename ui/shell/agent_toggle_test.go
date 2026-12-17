@@ -204,6 +204,68 @@ func TestAgentDefaultDockNarrowerThanBefore(t *testing.T) {
 	}
 }
 
+// TestAgentDefaultDockIsWidthNotShare guards the default against growing
+// on wide windows. The default is a pixel width, so a 1366 or 1440
+// laptop must not open a wider dock than a 1000px window; a ratio-based
+// default did exactly that.
+func TestAgentDefaultDockIsWidthNotShare(t *testing.T) {
+	i18n.SetLanguage("en")
+	var widths []float32
+	for _, win := range []int{1000, 1366, 1440, 1920} {
+		st := &app.State{AgentOpen: true, AgentKeepContent: true}
+		w := gui.NewTestWindow(t, gui.WindowCfg{Width: win, Height: 700, State: st})
+		_ = w.TestRender(func(win *gui.Window) gui.View {
+			return shell.Root(win, &app.Controller{}, shell.Chrome{})
+		})
+		// Second frame: the stage width is reported from the first.
+		pane := mustShape(t, w, w.TestRender(nil), "agent-split:pane:second")
+		widths = append(widths, pane.Width)
+	}
+	base := widths[0]
+	for i, got := range widths[1:] {
+		if absDiff(got, base) > 4 {
+			t.Fatalf("dock width at window %d = %.1f, want ~%.1f (a pixel default must not scale with the window)",
+				[]int{1366, 1440, 1920}[i], got, base)
+		}
+	}
+}
+
+// TestAgentReopenAfterNarrowDragDoesNotSnap guards the snap Spec review
+// found: a drag to the narrowest allowed share animated to ~48px and
+// then jumped to the 240px pane minimum on the frame the slide ended.
+func TestAgentReopenAfterNarrowDragDoesNotSnap(t *testing.T) {
+	i18n.SetLanguage("en")
+	st := &app.State{AgentOpen: true, AgentKeepContent: true}
+	w := gui.NewTestWindow(t, gui.WindowCfg{Width: 1000, Height: 700, State: st})
+	_ = w.TestRender(func(win *gui.Window) gui.View {
+		return shell.Root(win, &app.Controller{}, shell.Chrome{})
+	})
+	_ = w.TestRender(nil)
+	ctrl := &app.Controller{}
+
+	// Drag to the narrowest share the clamp allows.
+	app.AgentDockDragged(w, 0.95)
+	ctrl.AgentToggle(w) // close
+	for i := 0; i < 10; i++ {
+		w.TestStep(40 * time.Millisecond)
+		_ = w.TestRender(nil)
+	}
+	ctrl.AgentToggle(w) // reopen
+
+	var prev float32
+	for i := 0; i < 12; i++ {
+		cur := mustShape(t, w, w.TestRender(nil), "agent-split:pane:second")
+		// A snap shows up as a single ~190px step at the pane minimum;
+		// the ease-out curve's own steepest frame is ~90px.
+		if i > 3 && cur.Width-prev > 120 {
+			t.Fatalf("reopen frame %d jumped %.1f -> %.1f (snap at the pane minimum)",
+				i, prev, cur.Width)
+		}
+		prev = cur.Width
+		w.TestStep(40 * time.Millisecond)
+	}
+}
+
 func collectEffectiveIDs(t *testing.T, w *gui.Window) map[string]struct{} {
 	t.Helper()
 	w.TestRender(func(win *gui.Window) gui.View {

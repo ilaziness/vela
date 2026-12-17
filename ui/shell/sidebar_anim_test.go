@@ -218,15 +218,19 @@ func TestAgentSplitterIsDraggable(t *testing.T) {
 	if _, ok := findID(root, "agent-split"); !ok {
 		t.Fatal("agent-split missing; the assistant divider is not a Splitter")
 	}
-	// A drag writes the ratio through OnChange. Simulate the value the
-	// handle reports and confirm the state and layout follow it.
-	st.AgentRatio = app.ClampAgentRatio(0.5)
+	// Drive the real drag entry point rather than assigning state: this
+	// is the path the splitter's OnChange uses.
+	app.AgentDockDragged(w, 0.5)
 	mid := w.TestRender(nil)
 	pane := mustShape(t, w, mid, "agent-split:pane:second")
 	split := mustShape(t, w, mid, "agent-split")
-	// ratio 0.5 → the dock takes roughly the right half, less the handle.
+	// first-pane ratio 0.5 → the dock takes roughly the right half.
 	if pane.Width <= split.Width*0.35 || pane.Width >= split.Width*0.65 {
 		t.Fatalf("dock width=%.1f of split %.1f; a dragged ratio must resize it",
 			pane.Width, split.Width)
+	}
+	// The drag is remembered for the next open.
+	if st.AgentDockShare <= 0 {
+		t.Fatal("drag did not record the dock share")
 	}
 }

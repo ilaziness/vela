@@ -171,11 +171,14 @@ type State struct {
 	// rendered. A drag writes it, and so does the open/close slide, so
 	// the dock has one animated value rather than two competing ones.
 	AgentRatio float32
-	// AgentDockRatio is the split the user dragged the divider to, and
-	// the target the dock reopens at. Kept apart from AgentRatio so a
-	// slide does not overwrite the user's preference. Zero means never
-	// dragged.
-	AgentDockRatio float32
+	// AgentDockShare is the dock's remembered share of the split, as
+	// dragged by the user. Kept apart from AgentRatio so a slide does
+	// not overwrite the preference. Zero means never dragged.
+	AgentDockShare float32
+	// AgentStageWidth is the splitter's width from the last frame. The
+	// default dock width is a pixel value, so converting it to a share
+	// needs the stage it will be applied to.
+	AgentStageWidth float32
 	// AgentSessionID selects the active AI chat session.
 	AgentSessionID string
 	// AgentSessions feeds the session picker list.

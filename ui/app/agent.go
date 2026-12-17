@@ -171,27 +171,47 @@ func (c *Controller) applySessionTitle(st *State, sessionID, title string) {
 // and closed by moving its splitter ratio.
 const AgentSlideAnimID = "agent-dock-slide"
 
-// AgentDefaultRatio is the first-pane share the dock opens at when the
-// divider has never been dragged (~30% of the stage for the assistant).
-const AgentDefaultRatio float32 = 0.70
+// AgentDefaultWidth is the width the dock opens at when the divider has
+// never been dragged. It is a width, not a ratio: a ratio would grow the
+// dock on wider windows, which is the opposite of "keep it narrow".
+const AgentDefaultWidth float32 = 300
 
-// ClampAgentRatio keeps the assistant usable: the first pane keeps at
-// least 40% and the dock at most 5% of the split.
-func ClampAgentRatio(r float32) float32 {
-	if r < 0.4 {
-		return 0.4
+// AgentMinWidth keeps the assistant usable while it is open. The default
+// stays clear of it so the default is a real choice, draggable both ways.
+const AgentMinWidth float32 = 240
+
+// AgentMaxDockShare caps the dock at 60% of the stage so the terminal
+// always keeps room.
+const AgentMaxDockShare float32 = 0.6
+
+// ClampAgentDockShare bounds the dock's share of the split. The floor is
+// the min width expressed as a share, so a remembered drag can never sit
+// below the minimum the layout enforces at rest — otherwise reopening
+// would animate to a too-small ratio and then snap out to MinWidth.
+func ClampAgentDockShare(share, stageWidth float32) float32 {
+	lo := float32(0.05)
+	if stageWidth > 0 {
+		if m := AgentMinWidth / stageWidth; m > lo {
+			lo = m
+		}
 	}
-	if r > 0.95 {
-		return 0.95
+	if lo > AgentMaxDockShare {
+		lo = AgentMaxDockShare
 	}
-	return r
+	if share < lo {
+		return lo
+	}
+	if share > AgentMaxDockShare {
+		return AgentMaxDockShare
+	}
+	return share
 }
 
 // AgentSplitRatio is the first-pane share to render. AgentRatio holds
-// the live value (the slide writes it every frame); AgentDockRatio is
-// the user's remembered drag target. A stored drag is clamped on write,
-// and a slide passes its raw value through so the dock can reach the
-// fully collapsed edge (ratio 1) mid-animation.
+// the live value (the slide writes it every frame); AgentDockShare is
+// the user's remembered drag target. A slide passes its raw value
+// through so the dock can reach the fully collapsed edge (share 1)
+// mid-animation.
 func AgentSplitRatio(st *State) float32 {
 	if st.AgentRatio > 0 {
 		if st.AgentRatio > 1 {
@@ -199,19 +219,34 @@ func AgentSplitRatio(st *State) float32 {
 		}
 		return st.AgentRatio
 	}
-	if st.AgentDockRatio > 0 {
-		return ClampAgentRatio(st.AgentDockRatio)
+	if st.AgentDockShare > 0 {
+		return 1 - st.AgentDockShare
 	}
-	return AgentDefaultRatio
+	return AgentRestRatio(st)
 }
 
-// AgentRestRatio is the share the dock settles at when open: the user's
-// remembered drag, or the default.
+// AgentRestRatio is the first-pane share the dock settles at when open.
 func AgentRestRatio(st *State) float32 {
-	if st.AgentDockRatio > 0 {
-		return ClampAgentRatio(st.AgentDockRatio)
+	return 1 - AgentDockShare(st)
+}
+
+// AgentDockShare is the dock's share of the split at rest: the user's
+// remembered drag, or the default width converted for this stage.
+func AgentDockShare(st *State) float32 {
+	if st.AgentDockShare > 0 {
+		return st.AgentDockShare
 	}
-	return AgentDefaultRatio
+	return AgentDefaultDockShare(st.AgentStageWidth)
+}
+
+// AgentDefaultDockShare converts the default dock width into a share of
+// the stage. A zero stage width (not yet laid out) falls back to the
+// width as a share of a typical window.
+func AgentDefaultDockShare(stageWidth float32) float32 {
+	if stageWidth <= 0 {
+		return 0.3
+	}
+	return ClampAgentDockShare(AgentDefaultWidth/stageWidth, stageWidth)
 }
 
 // AgentClosing reports whether the dock is mid-close: the panel is no
@@ -223,6 +258,46 @@ func AgentClosing(w *gui.Window) bool {
 		return false
 	}
 	return w.HasAnimation(AgentSlideAnimID)
+}
+
+// AgentSliding reports whether either slide direction is running. The
+// shell keeps the pane minimum off while this holds, so the dock can
+// reach the collapsed edge; probing the animation ID here keeps that
+// knowledge in the app layer instead of the shell.
+func AgentSliding(w *gui.Window) bool {
+	return w.HasAnimation(AgentSlideAnimID)
+}
+
+// AgentNoteStageWidth records the splitter width the dock is laid out
+// in. The default dock width is a pixel value, so the share it becomes
+// depends on the stage; the shell reports it every frame.
+func AgentNoteStageWidth(w *gui.Window, width float32) {
+	if width <= 0 {
+		return
+	}
+	st := gui.State[State](w)
+	if st.AgentStageWidth == width {
+		return
+	}
+	st.AgentStageWidth = width
+	// A remembered share was clamped against the previous stage; clamp
+	// it again so a window resize cannot leave it below the minimum.
+	if st.AgentDockShare > 0 {
+		st.AgentDockShare = ClampAgentDockShare(st.AgentDockShare, width)
+	}
+}
+
+// AgentDockDragged stores a divider drag. The shell reports the
+// splitter's first-pane ratio; the dock's share is the complement.
+// Keeping this here means the shell does not own the clamp or the
+// animation bookkeeping.
+func AgentDockDragged(w *gui.Window, firstRatio float32) {
+	// A drag overrides the slide in flight.
+	w.AnimationRemove(AgentSlideAnimID)
+	st := gui.State[State](w)
+	share := ClampAgentDockShare(1-firstRatio, st.AgentStageWidth)
+	st.AgentDockShare = share
+	st.AgentRatio = 1 - share
 }
 
 // AgentToggle opens or closes the assistant side panel.
@@ -269,14 +344,13 @@ func (c *Controller) slideAgentDock(w *gui.Window, open bool) {
 		},
 		OnDone: func(win *gui.Window) {
 			s := gui.State[State](win)
-			if s.AgentOpen {
-				// Land exactly on the user's split so the next drag
-				// starts from the visible edge.
-				s.AgentRatio = rest
-				return
+			if !s.AgentOpen {
+				// Closed rest is the collapsed edge, not a stored ratio.
+				s.AgentRatio = 0
 			}
-			// Closed rest is the collapsed edge, not a stored ratio.
-			s.AgentRatio = 0
+			// Open keeps the animated value: it already equals the rest
+			// share, and rewriting it here could differ from what the
+			// last frame painted (MinSize may have clamped the layout).
 		},
 	})
 }
@@ -284,13 +358,19 @@ func (c *Controller) slideAgentDock(w *gui.Window, open bool) {
 // AgentOpenPanel opens the panel (used by deep links / first enable).
 func (c *Controller) AgentOpenPanel(w *gui.Window) {
 	st := gui.State[State](w)
+	opened := false
 	if !st.AgentOpen {
 		st.AgentOpen = true
 		st.AgentKeepContent = true
+		opened = true
 		c.restoreAgentMode(st)
 	}
 	c.syncAgentProviderSelection(st)
 	c.AgentEnsureLoaded(w)
+	if opened {
+		// Same slide as the toggle, so a deep link does not snap in.
+		c.slideAgentDock(w, true)
+	}
 }
 
 // AgentEnsureLoaded lazily creates/loads the chat transcript for the selected
