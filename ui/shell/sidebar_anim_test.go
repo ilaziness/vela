@@ -1,0 +1,157 @@
+package shell_test
+
+import (
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/go-gui-org/go-gui/gui"
+	"github.com/go-gui-org/go-gui/gui/backend/soft"
+
+	"github.com/ilaziness/vela/internal/i18n"
+	"github.com/ilaziness/vela/internal/termio"
+	"github.com/ilaziness/vela/ui/app"
+	"github.com/ilaziness/vela/ui/shell"
+)
+
+// settleSidebarOpenEdge primes a Sidebar Open change then advances the
+// tween. TestStep ticks running anims before FrameFn, so the edge must
+// be committed on one frame before dt can move animFrac.
+func settleSidebarOpenEdge(t *testing.T, w *gui.Window, dt time.Duration) *gui.Layout {
+	t.Helper()
+	w.TestStep(0)
+	_ = w.TestRender(nil)
+	w.TestStep(dt)
+	return w.TestRender(nil)
+}
+
+// TestQuickConnectSidebarAlwaysMounted guards the always-mounted
+// quick-connect Sidebar: Open true/false must keep the leaf ID and
+// settle at Width 220 / 0 (EnsureDefaults clears SideVisible on the
+// first frame, so open/close runs after that prime render).
+func TestQuickConnectSidebarAlwaysMounted(t *testing.T) {
+	i18n.SetLanguage("en")
+	st := &app.State{}
+	w := gui.NewTestWindow(t, gui.WindowCfg{
+		Width:  1000,
+		Height: 700,
+		State:  st,
+	})
+	view := func(win *gui.Window) gui.View {
+		return shell.Root(win, &app.Controller{}, shell.Chrome{})
+	}
+
+	closed := w.TestRender(view)
+	sb := mustShape(t, w, closed, "quick-connect-sidebar")
+	if sb.Width > geomEps {
+		t.Fatalf("closed quick-connect-sidebar width=%.1f want ~0", sb.Width)
+	}
+
+	st.SideVisible = true
+	st.ActiveNav = "quick-connect"
+	open := settleSidebarOpenEdge(t, w, 400*time.Millisecond)
+	sb = mustShape(t, w, open, "quick-connect-sidebar")
+	if absDiff(sb.Width, 220) > geomEps {
+		t.Fatalf("open quick-connect-sidebar width=%.1f want 220", sb.Width)
+	}
+	png := filepath.Join(t.TempDir(), "qc-sidebar-open.png")
+	if err := soft.RenderToPNG(w, 2, png); err != nil {
+		t.Fatal(err)
+	}
+
+	st.SideVisible = false
+	closedAgain := settleSidebarOpenEdge(t, w, 400*time.Millisecond)
+	sb = mustShape(t, w, closedAgain, "quick-connect-sidebar")
+	if sb.Width > geomEps {
+		t.Fatalf("re-closed quick-connect-sidebar width=%.1f want ~0", sb.Width)
+	}
+}
+
+// TestSessionToolSidebarAlwaysMounted guards the always-mounted
+// session-tool Sidebar: Open true/false keeps the leaf ID and settles
+// at RightPanelWidth / 0. LastRightTool keeps content identity while
+// closed (tool-panel close-slide pattern).
+func TestSessionToolSidebarAlwaysMounted(t *testing.T) {
+	i18n.SetLanguage("en")
+	st := &app.State{
+		ActiveTab: "t1",
+		Tabs: []app.Tab{{
+			ID: "t1", Kind: app.TabSession, Title: "sess",
+			SessID: "s1", Status: app.TabStatusConnected, Protocol: termio.ProtocolSSH,
+			LastRightTool: app.PanelCommands,
+			Panes: []app.Pane{{
+				SessID: "s1", Status: app.TabStatusConnected, Protocol: termio.ProtocolSSH,
+			}},
+		}},
+	}
+	w := gui.NewTestWindow(t, gui.WindowCfg{
+		Width:  1100,
+		Height: 700,
+		State:  st,
+	})
+	view := func(win *gui.Window) gui.View {
+		return shell.Root(win, &app.Controller{}, shell.Chrome{})
+	}
+
+	closed := w.TestRender(view)
+	sb := mustShape(t, w, closed, "session-tool-sidebar")
+	if sb.Width > geomEps {
+		t.Fatalf("closed session-tool-sidebar width=%.1f want ~0", sb.Width)
+	}
+
+	st.Tabs[0].CommandsOpen = true
+	open := settleSidebarOpenEdge(t, w, 400*time.Millisecond)
+	sb = mustShape(t, w, open, "session-tool-sidebar")
+	want := app.RightPanelWidth(app.PanelCommands)
+	if absDiff(sb.Width, want) > geomEps {
+		t.Fatalf("open session-tool-sidebar width=%.1f want %.1f", sb.Width, want)
+	}
+	png := filepath.Join(t.TempDir(), "tool-sidebar-open.png")
+	if err := soft.RenderToPNG(w, 2, png); err != nil {
+		t.Fatal(err)
+	}
+
+	st.Tabs[0].CommandsOpen = false
+	closedAgain := settleSidebarOpenEdge(t, w, 400*time.Millisecond)
+	sb = mustShape(t, w, closedAgain, "session-tool-sidebar")
+	if sb.Width > geomEps {
+		t.Fatalf("re-closed session-tool-sidebar width=%.1f want ~0", sb.Width)
+	}
+}
+
+// TestAgentCloseKeepsContentDuringSlide checks AgentKeepContent mirrors
+// LastRightTool: mid-close the panel content stays mounted while width
+// is still animating down.
+func TestAgentCloseKeepsContentDuringSlide(t *testing.T) {
+	i18n.SetLanguage("en")
+	st := &app.State{AgentOpen: true, AgentKeepContent: true}
+	w := gui.NewTestWindow(t, gui.WindowCfg{
+		Width:  1000,
+		Height: 700,
+		State:  st,
+	})
+	view := func(win *gui.Window) gui.View {
+		return shell.Root(win, &app.Controller{}, shell.Chrome{})
+	}
+	open := w.TestRender(view)
+	if _, ok := findID(open, "agent-panel"); !ok {
+		t.Fatal("agent-panel missing while open")
+	}
+	sb := mustShape(t, w, open, "agent-sidebar")
+	if absDiff(sb.Width, 380) > geomEps {
+		t.Fatalf("open agent-sidebar width=%.1f want 380", sb.Width)
+	}
+
+	st.AgentOpen = false
+	w.TestStep(0)
+	_ = w.TestRender(nil)
+	w.TestStep(50 * time.Millisecond)
+	mid := w.TestRender(nil)
+	sb = mustShape(t, w, mid, "agent-sidebar")
+	if sb.Width <= geomEps || sb.Width >= 380-geomEps {
+		t.Fatalf("mid-close agent-sidebar width=%.1f want between 0 and 380", sb.Width)
+	}
+	if _, ok := findID(mid, "agent-panel"); !ok {
+		t.Fatal("agent-panel dropped mid-close; AgentKeepContent should keep content during slide")
+	}
+}

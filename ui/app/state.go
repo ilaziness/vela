@@ -160,6 +160,10 @@ type State struct {
 	ConnectTreeClicks NodeClickArm
 	// AgentOpen shows the AI assistant side panel docked on the right edge.
 	AgentOpen bool
+	// AgentKeepContent remembers that the assistant Sidebar has been shown
+	// so close animations still have Panel content while Open flips to
+	// false (same role as Tab.LastRightTool for tool panels).
+	AgentKeepContent bool
 	// AgentRatio is retained for compatibility; agent open/close now uses
 	// a fixed-width Sidebar animation instead of a live splitter ratio.
 	AgentRatio float32

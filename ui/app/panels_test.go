@@ -1,13 +1,26 @@
 package app
 
 import (
+	"io"
 	"testing"
 
+	"github.com/go-gui-org/go-gui/gui"
+	"github.com/go-gui-org/go-term/term"
 	"go.uber.org/zap"
 
 	"github.com/ilaziness/vela/internal/ssh"
 	"github.com/ilaziness/vela/internal/termio"
 )
+
+// noopTermStream is a closed Stream so NewWithStream can build a Term
+// for focus assertions without a live PTY.
+type noopTermStream struct{}
+
+func (noopTermStream) Read([]byte) (int, error)        { return 0, io.EOF }
+func (noopTermStream) Write(p []byte) (int, error)     { return len(p), nil }
+func (noopTermStream) Resize(int, int, int, int) error { return nil }
+func (noopTermStream) Close() error                    { return nil }
+func (noopTermStream) PID() int                        { return 0 }
 
 func sshSessionTab() Tab {
 	return Tab{
@@ -203,5 +216,54 @@ func TestTogglePanelCommandsOnSerial(t *testing.T) {
 	c.TogglePanel(w, "t1", PanelCommands)
 	if tab = st.TabByID("t1"); tab.CommandsOpen {
 		t.Fatal("expected commands panel closed after toggle")
+	}
+}
+
+// Opening a tool while SFTP is open must CloseSFTP (not only clear
+// SFTPOpen) so placeSFTPFocus's stolen keyboard returns to the term.
+func TestTogglePanelFromSFTPRefocusesTerm(t *testing.T) {
+	st := &State{
+		ActiveTab: "t1",
+		Tabs:      []Tab{sshSessionTab()},
+		SFTP:      map[string]*SFTPState{},
+	}
+	w := newTestWindow(t, st)
+	tm, err := term.NewWithStream(w, term.Cfg{NoWindowHandler: true}, noopTermStream{})
+	if err != nil {
+		t.Fatalf("NewWithStream: %v", err)
+	}
+	defer func() { _ = tm.Close() }()
+
+	c := &Controller{
+		logger: zap.NewNop(),
+		sshMgr: ssh.NewManager(zap.NewNop(), "", nil, nil),
+		terms:  map[string]*term.Term{"s1": tm},
+		win:    w,
+	}
+	defer c.DropPerf("s1")
+
+	c.OpenSFTP(w, "t1")
+	tab := st.TabByID("t1")
+	if tab == nil || !tab.SFTPOpen {
+		t.Fatal("expected SFTP open before tool exclusivity")
+	}
+	if got := w.FocusID(); got != SFTPPanelID {
+		t.Fatalf("after OpenSFTP FocusID=%q want %q", got, SFTPPanelID)
+	}
+
+	c.TogglePanel(w, "t1", PanelTunnel)
+	tab = st.TabByID("t1")
+	if tab.SFTPOpen || !tab.TunnelOpen {
+		t.Fatalf("after tunnel from sftp: SFTPOpen=%v TunnelOpen=%v", tab.SFTPOpen, tab.TunnelOpen)
+	}
+
+	// SetFocused queues SetFocus; advance one frame so the term reclaims
+	// the keyboard after exclusivity closed SFTP.
+	w.SetView(func(*gui.Window) gui.View {
+		return tm.View(w)
+	})
+	w.TestStep(0)
+	if got := w.FocusID(); got != tm.FocusID() {
+		t.Fatalf("after exclusivity FocusID=%q want term %q", got, tm.FocusID())
 	}
 }

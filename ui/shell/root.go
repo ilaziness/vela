@@ -168,12 +168,13 @@ func toolPanelView(w *gui.Window, ctrl *app.Controller, tab *app.Tab, kind app.P
 // agentDock places first beside an always-mounted agent Sidebar so
 // open/close animates width. The Sidebar stays in the tree when closed
 // (Open=false → width 0) to keep stage effective IDs stable. Panel
-// content is only built while open so bind/header logic does not run
-// against an idle controller (close slide may be an empty strip).
+// content follows the tool-sidebar LastRightTool pattern: once shown,
+// keep building it while Open is false so the close slide is not an
+// empty strip (go-gui drops children only when animated width hits 0).
 func agentDock(w *gui.Window, ctrl *app.Controller, st *app.State, first gui.View) gui.View {
 	th := gui.CurrentTheme()
 	var content []gui.View
-	if st.AgentOpen {
+	if st.AgentOpen || st.AgentKeepContent {
 		content = []gui.View{agentui.Panel(w, ctrl)}
 	}
 	return gui.Row(flush(gui.ContainerCfg{

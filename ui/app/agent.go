@@ -172,6 +172,7 @@ func (c *Controller) AgentToggle(w *gui.Window) {
 	st := gui.State[State](w)
 	st.AgentOpen = !st.AgentOpen
 	if st.AgentOpen {
+		st.AgentKeepContent = true
 		c.restoreAgentMode(st)
 		c.syncAgentProviderSelection(st)
 		c.AgentEnsureLoaded(w)
@@ -183,6 +184,7 @@ func (c *Controller) AgentOpenPanel(w *gui.Window) {
 	st := gui.State[State](w)
 	if !st.AgentOpen {
 		st.AgentOpen = true
+		st.AgentKeepContent = true
 		c.restoreAgentMode(st)
 	}
 	c.syncAgentProviderSelection(st)

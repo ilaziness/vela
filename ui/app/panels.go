@@ -68,18 +68,6 @@ func ActiveToolSidebar(tab *Tab) PanelKind {
 	return k
 }
 
-func closeRightPanels(tab *Tab) {
-	if tab == nil {
-		return
-	}
-	tab.PerfOpen = false
-	tab.TunnelOpen = false
-	tab.TransferOpen = false
-	tab.CommandsOpen = false
-	tab.DockerOpen = false
-	tab.SFTPOpen = false
-}
-
 func closeToolPanels(tab *Tab) {
 	if tab == nil {
 		return
@@ -89,6 +77,19 @@ func closeToolPanels(tab *Tab) {
 	tab.TransferOpen = false
 	tab.CommandsOpen = false
 	tab.DockerOpen = false
+}
+
+// closeOtherRightPanels closes every right tool except the one about to
+// open. SFTP goes through CloseSFTP so exclusivity restores terminal
+// focus after placeSFTPFocus may have stolen it.
+func (c *Controller) closeOtherRightPanels(w *gui.Window, tabID string, tab *Tab) {
+	if tab == nil {
+		return
+	}
+	if tab.SFTPOpen {
+		c.CloseSFTP(w, tabID)
+	}
+	closeToolPanels(tab)
 }
 
 // TogglePanel flips one side panel for a tab. Opening a panel closes
@@ -117,7 +118,7 @@ func (c *Controller) TogglePanel(w *gui.Window, tabID string, kind PanelKind) {
 			tab.PerfOpen = false
 			return
 		}
-		closeRightPanels(tab)
+		c.closeOtherRightPanels(w, tabID, tab)
 		tab.PerfOpen = true
 		tab.LastRightTool = PanelPerf
 		c.StartPerf(w, tab.SessID)
@@ -126,7 +127,7 @@ func (c *Controller) TogglePanel(w *gui.Window, tabID string, kind PanelKind) {
 			tab.TunnelOpen = false
 			return
 		}
-		closeRightPanels(tab)
+		c.closeOtherRightPanels(w, tabID, tab)
 		tab.TunnelOpen = true
 		tab.LastRightTool = PanelTunnel
 		if tab.BookmarkID != "" {
@@ -137,7 +138,7 @@ func (c *Controller) TogglePanel(w *gui.Window, tabID string, kind PanelKind) {
 			tab.TransferOpen = false
 			return
 		}
-		closeRightPanels(tab)
+		c.closeOtherRightPanels(w, tabID, tab)
 		tab.TransferOpen = true
 		tab.LastRightTool = PanelTransfer
 		c.refreshTransfers(w, tab.SessID)
@@ -146,7 +147,7 @@ func (c *Controller) TogglePanel(w *gui.Window, tabID string, kind PanelKind) {
 			tab.CommandsOpen = false
 			return
 		}
-		closeRightPanels(tab)
+		c.closeOtherRightPanels(w, tabID, tab)
 		tab.CommandsOpen = true
 		tab.LastRightTool = PanelCommands
 		c.RefreshCommandsLibrary()
@@ -155,7 +156,7 @@ func (c *Controller) TogglePanel(w *gui.Window, tabID string, kind PanelKind) {
 			tab.DockerOpen = false
 			return
 		}
-		closeRightPanels(tab)
+		c.closeOtherRightPanels(w, tabID, tab)
 		tab.DockerOpen = true
 		tab.LastRightTool = PanelDocker
 		c.RefreshDocker(w, tab.SessID)
