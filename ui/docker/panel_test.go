@@ -11,7 +11,17 @@ import (
 	"github.com/ilaziness/vela/internal/docker"
 	"github.com/ilaziness/vela/internal/i18n"
 	"github.com/ilaziness/vela/ui/app"
+	"github.com/ilaziness/vela/ui/layout"
 )
+
+// dockerSidebarHost simulates the session-tool Sidebar owning width.
+func dockerSidebarHost(panel gui.View) gui.View {
+	return gui.Column(layout.Flush(gui.ContainerCfg{
+		Sizing:  gui.FixedFill,
+		Width:   dockerPanelWidth,
+		Content: []gui.View{panel},
+	}))
+}
 
 func TestDockerPanelNoRuntime(t *testing.T) {
 	i18n.SetLanguage(i18n.LangZhCN)
@@ -32,7 +42,7 @@ func TestDockerPanelNoRuntime(t *testing.T) {
 		OnInit: func(w *gui.Window) {
 			ctrl.SetWindow(w)
 			w.SetView(func(w *gui.Window) gui.View {
-				return DockerPanel(w, ctrl, tab)
+				return dockerSidebarHost(DockerPanel(w, ctrl, tab))
 			})
 		},
 	})
@@ -71,7 +81,7 @@ func TestDockerPanelContainerRowAndFilterBounds(t *testing.T) {
 		OnInit: func(w *gui.Window) {
 			ctrl.SetWindow(w)
 			w.SetView(func(w *gui.Window) gui.View {
-				return DockerPanel(w, ctrl, tab)
+				return dockerSidebarHost(DockerPanel(w, ctrl, tab))
 			})
 		},
 	})
@@ -125,7 +135,7 @@ func TestDockerPanelRuntimeSwitcher(t *testing.T) {
 		OnInit: func(w *gui.Window) {
 			ctrl.SetWindow(w)
 			w.SetView(func(w *gui.Window) gui.View {
-				return DockerPanel(w, ctrl, tab)
+				return dockerSidebarHost(DockerPanel(w, ctrl, tab))
 			})
 		},
 	})
@@ -166,7 +176,7 @@ func TestDockerPanelLifecycleOutsideExpand(t *testing.T) {
 		OnInit: func(w *gui.Window) {
 			ctrl.SetWindow(w)
 			w.SetView(func(w *gui.Window) gui.View {
-				return DockerPanel(w, ctrl, tab)
+				return dockerSidebarHost(DockerPanel(w, ctrl, tab))
 			})
 		},
 	})
@@ -206,7 +216,7 @@ func TestDockerPanelBusyKeepsRefresh(t *testing.T) {
 		OnInit: func(w *gui.Window) {
 			ctrl.SetWindow(w)
 			w.SetView(func(w *gui.Window) gui.View {
-				return DockerPanel(w, ctrl, tab)
+				return dockerSidebarHost(DockerPanel(w, ctrl, tab))
 			})
 		},
 	})
@@ -243,7 +253,7 @@ func TestDockerPanelImageNameEllipsis(t *testing.T) {
 		OnInit: func(w *gui.Window) {
 			ctrl.SetWindow(w)
 			w.SetView(func(w *gui.Window) gui.View {
-				return DockerPanel(w, ctrl, tab)
+				return dockerSidebarHost(DockerPanel(w, ctrl, tab))
 			})
 		},
 	})
@@ -279,7 +289,7 @@ func TestDockerPanelPullAlignsWithSearch(t *testing.T) {
 		OnInit: func(w *gui.Window) {
 			ctrl.SetWindow(w)
 			w.SetView(func(w *gui.Window) gui.View {
-				return DockerPanel(w, ctrl, tab)
+				return dockerSidebarHost(DockerPanel(w, ctrl, tab))
 			})
 		},
 	})

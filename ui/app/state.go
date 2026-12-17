@@ -164,9 +164,6 @@ type State struct {
 	// so close animations still have Panel content while Open flips to
 	// false (same role as Tab.LastRightTool for tool panels).
 	AgentKeepContent bool
-	// AgentRatio is retained for compatibility; agent open/close now uses
-	// a fixed-width Sidebar animation instead of a live splitter ratio.
-	AgentRatio float32
 	// AgentSessionID selects the active AI chat session.
 	AgentSessionID string
 	// AgentSessions feeds the session picker list.

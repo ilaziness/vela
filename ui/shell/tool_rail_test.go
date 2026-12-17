@@ -50,8 +50,19 @@ func TestConnectedSessionShowsToolRail(t *testing.T) {
 		if !ok || panel.Shape == nil {
 			t.Fatalf("%s: missing commands-panel-t1", proto)
 		}
-		if panel.Shape.Width != 360 {
-			t.Fatalf("%s: panel width = %v, want 360", proto, panel.Shape.Width)
+		sb, ok := findID(root, "session-tool-sidebar")
+		if !ok || sb.Shape == nil {
+			t.Fatalf("%s: missing session-tool-sidebar", proto)
+		}
+		// Panel Fills the Sidebar content box (Sidebar chrome/border can
+		// eat ~2px; Sidebar owns the 360 design width).
+		const fillEps float32 = 2
+		if absDiff(panel.Shape.Width, sb.Shape.Width) > fillEps {
+			t.Fatalf("%s: panel width = %v, sidebar = %v (want Fill)", proto,
+				panel.Shape.Width, sb.Shape.Width)
+		}
+		if absDiff(sb.Shape.Width, 360) > geomEps {
+			t.Fatalf("%s: sidebar width = %v, want 360", proto, sb.Shape.Width)
 		}
 		if proto == termio.ProtocolSerial {
 			if _, ok := findID(root, "tool-perf"); ok {

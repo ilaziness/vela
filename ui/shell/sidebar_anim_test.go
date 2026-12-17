@@ -67,6 +67,37 @@ func TestQuickConnectSidebarAlwaysMounted(t *testing.T) {
 	}
 }
 
+// TestQuickConnectVRuleTracksSidebar ensures the trailing divider is
+// inside the Sidebar (slides with Open) rather than a sibling that
+// hard-cuts when Open flips.
+func TestQuickConnectVRuleTracksSidebar(t *testing.T) {
+	i18n.SetLanguage("en")
+	st := &app.State{}
+	w := gui.NewTestWindow(t, gui.WindowCfg{
+		Width:  1000,
+		Height: 700,
+		State:  st,
+	})
+	view := func(win *gui.Window) gui.View {
+		return shell.Root(win, &app.Controller{}, shell.Chrome{})
+	}
+	_ = w.TestRender(view)
+	st.SideVisible = true
+	st.ActiveNav = "quick-connect"
+	open := settleSidebarOpenEdge(t, w, 400*time.Millisecond)
+	sb := mustShape(t, w, open, "quick-connect-sidebar")
+	side := mustShape(t, w, open, "side-panel")
+	// side-panel + inner vRule share the Sidebar width.
+	if side.X+geomEps < sb.X || side.X+side.Width > sb.X+sb.Width+geomEps {
+		t.Fatalf("side-panel x=%.1f w=%.1f not inside sidebar x=%.1f w=%.1f",
+			side.X, side.Width, sb.X, sb.Width)
+	}
+	if side.Width >= sb.Width-geomEps {
+		t.Fatalf("side-panel width=%.1f should leave room for inner vRule (sidebar=%.1f)",
+			side.Width, sb.Width)
+	}
+}
+
 // TestSessionToolSidebarAlwaysMounted guards the always-mounted
 // session-tool Sidebar: Open true/false keeps the leaf ID and settles
 // at RightPanelWidth / 0. LastRightTool keeps content identity while

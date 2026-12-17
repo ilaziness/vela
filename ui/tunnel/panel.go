@@ -11,10 +11,7 @@ import (
 	"github.com/ilaziness/vela/ui/layout"
 )
 
-const (
-	tunnelPanelWidth float32 = 360
-	tunnelPadH       float32 = 8
-)
+const tunnelPadH float32 = 8
 
 // TunnelPanel is the tunnel management column shown between the
 // terminal/perf area and the tool rail: saved bookmark rules (when the
@@ -108,10 +105,11 @@ func TunnelPanel(ctrl *app.Controller, tab *app.Tab) gui.View {
 		Content: content,
 	}))
 
+	// Width is owned by the parent session-tool Sidebar; Fill avoids
+	// Fixed-360 crowding while the Sidebar is mid-slide.
 	return gui.Column(layout.Flush(gui.ContainerCfg{
 		ID:      "tunnel-panel-" + tab.ID,
-		Sizing:  gui.FixedFill,
-		Width:   tunnelPanelWidth,
+		Sizing:  gui.FillFill,
 		Color:   th.ColorPanel,
 		Spacing: gui.NoSpacing,
 		Content: []gui.View{header, body},

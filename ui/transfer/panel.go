@@ -104,10 +104,11 @@ func TransferPanel(ctrl *app.Controller, tab *app.Tab) gui.View {
 
 func transferColumn(tab *app.Tab, header, body gui.View) gui.View {
 	th := gui.CurrentTheme()
+	// Width is owned by the parent session-tool Sidebar; Fill avoids
+	// Fixed-360 crowding while the Sidebar is mid-slide.
 	return gui.Column(layout.Flush(gui.ContainerCfg{
 		ID:      "transfer-panel-" + tab.ID,
-		Sizing:  gui.FixedFill,
-		Width:   transferPanelWidth,
+		Sizing:  gui.FillFill,
 		Color:   th.ColorPanel,
 		Spacing: gui.NoSpacing,
 		Content: []gui.View{

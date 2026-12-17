@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-gui-org/go-gui/gui"
 	"go.uber.org/zap"
@@ -19,6 +20,10 @@ import (
 	"github.com/ilaziness/vela/internal/transfer"
 	"github.com/ilaziness/vela/ui/errtext"
 )
+
+// sftpFadeDuration is the close-surface opacity tween so exclusivity
+// A→B is not a hard unmount cut. Cover/collapse layout is unchanged.
+const sftpFadeDuration = 200 * time.Millisecond
 
 // SFTPPanelID is the go-gui focus/effective ID of the SFTP panel
 // root. OpenSFTP moves keyboard focus here: without it go-gui's
@@ -133,9 +138,25 @@ func SFTPControls(tab *Tab) bool {
 	return SSHHostControls(tab)
 }
 
+// SFTPSurfaceActive reports whether the shell should keep the SFTP
+// cover/collapse tree mounted: logically open, or still fading out.
+func SFTPSurfaceActive(st *State, tab *Tab) bool {
+	if tab == nil || tab.SessID == "" {
+		return false
+	}
+	if tab.SFTPOpen {
+		return true
+	}
+	if s := st.SFTP[tab.SessID]; s != nil && s.Fade > 0.001 {
+		return true
+	}
+	return false
+}
+
 // SFTPCoversStage reports whether the SFTP panel is stacked over the
 // terminal. When the local pane is collapsed the remote pane sits
-// beside the terminal, so the stage stays interactive.
+// beside the terminal, so the stage stays interactive. Only a
+// logically-open panel blocks term focus; a close-fade must not.
 func SFTPCoversStage(st *State, tab *Tab) bool {
 	if tab == nil || !tab.SFTPOpen {
 		return false
@@ -144,6 +165,10 @@ func SFTPCoversStage(st *State, tab *Tab) bool {
 		return false
 	}
 	return true
+}
+
+func sftpFadeAnimID(sessID string) string {
+	return "sftp-fade-" + sessID
 }
 
 // OpenSFTP shows the panel for the tab's session. Opening SFTP closes
@@ -164,6 +189,8 @@ func (c *Controller) OpenSFTP(w *gui.Window, tabID string) {
 	}
 	closeToolPanels(tab)
 	tab.SFTPOpen = true
+	s.Fade = 1
+	w.AnimationRemove(sftpFadeAnimID(sessID))
 	c.placeSFTPFocus(w, st, sessID)
 	ownerKey := s.OwnerKey
 	go c.initSFTP(w, sessID, ownerKey)
@@ -186,6 +213,8 @@ func (c *Controller) placeSFTPFocus(w *gui.Window, st *State, sessID string) {
 }
 
 // CloseSFTP hides the panel and returns focus to the terminal.
+// The cover/collapse surface stays mounted while Fade tweens to 0 so
+// tool exclusivity is not a hard unmount cut.
 func (c *Controller) CloseSFTP(w *gui.Window, tabID string) {
 	st := gui.State[State](w)
 	tab := st.TabByID(tabID)
@@ -195,7 +224,39 @@ func (c *Controller) CloseSFTP(w *gui.Window, tabID string) {
 	tab.SFTPOpen = false
 	if tab.SessID != "" {
 		c.focusActiveTerm(st)
+		c.startSFTPFadeOut(w, st, tab.SessID)
 	}
+}
+
+func (c *Controller) startSFTPFadeOut(w *gui.Window, st *State, sessID string) {
+	s := st.SFTP[sessID]
+	if s == nil {
+		return
+	}
+	from := s.Fade
+	if from <= 0 {
+		from = 1
+	}
+	s.Fade = from
+	w.AnimationAdd(&gui.TweenAnimation{
+		AnimID:   sftpFadeAnimID(sessID),
+		From:     from,
+		To:       0,
+		Duration: sftpFadeDuration,
+		Easing:   gui.EaseOutCubic,
+		OnValue: func(v float32, win *gui.Window) {
+			st := gui.State[State](win)
+			if ss := st.SFTP[sessID]; ss != nil {
+				ss.Fade = v
+			}
+		},
+		OnDone: func(win *gui.Window) {
+			st := gui.State[State](win)
+			if ss := st.SFTP[sessID]; ss != nil {
+				ss.Fade = 0
+			}
+		},
+	})
 }
 
 // initSFTP connects the SFTP client and loads both panes. Runs on a

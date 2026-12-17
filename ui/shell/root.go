@@ -31,19 +31,24 @@ func Root(w *gui.Window, ctrl *app.Controller, chrome Chrome) gui.View {
 		IconRail(w, ctrl, chrome),
 		vRule(),
 		// Always mount so Open animates width instead of mount/unmount.
+		// Trailing vRule lives inside the Sidebar so it slides with the
+		// panel instead of hard-cutting when Open flips.
 		w.Sidebar(gui.SidebarCfg{
 			ID:      "quick-connect-sidebar",
 			Open:    qcOpen,
 			Width:   sidePanelWidth,
 			Color:   th.ColorPanel,
 			Padding: gui.PaddingNone,
-			Content: []gui.View{SidePanel(w, ctrl)},
+			Content: []gui.View{
+				gui.Row(flush(gui.ContainerCfg{
+					Sizing: gui.FillFill,
+					Content: []gui.View{
+						SidePanel(w, ctrl),
+						vRule(),
+					},
+				})),
+			},
 		}),
-	}
-	// Divider only while open so a closed panel leaves no stranded rule.
-	// The Sidebar clips during the close slide; the rule pops with Open.
-	if qcOpen {
-		cols = append(cols, vRule())
 	}
 	cols = append(cols, mainPane(w, ctrl, st))
 	if st.Frameless {
@@ -78,15 +83,19 @@ func mainPane(w *gui.Window, ctrl *app.Controller, st *app.State) gui.View {
 	// layouts; other tools share one end-side Sidebar with exclusivity.
 	if tab != nil && tab.Kind == app.TabSession && tab.SessID != "" {
 		stage := body
-		if tab.Protocol == termio.ProtocolSSH && tab.SFTPOpen {
-			sftpView := sftpui.View(w, ctrl, tab)
-			if app.SFTPCoversStage(st, tab) {
-				stage = gui.Stack(flush(gui.ContainerCfg{
+		if tab.Protocol == termio.ProtocolSSH && app.SFTPSurfaceActive(st, tab) {
+			sftpView := sftpSurface(w, ctrl, st, tab)
+			collapsed := false
+			if s := st.SFTP[tab.SessID]; s != nil {
+				collapsed = s.LocalCollapsed
+			}
+			if collapsed {
+				stage = gui.Row(flush(gui.ContainerCfg{
 					Sizing:  gui.FillFill,
 					Content: []gui.View{stage, sftpView},
 				}))
 			} else {
-				stage = gui.Row(flush(gui.ContainerCfg{
+				stage = gui.Stack(flush(gui.ContainerCfg{
 					Sizing:  gui.FillFill,
 					Content: []gui.View{stage, sftpView},
 				}))
@@ -119,6 +128,28 @@ func mainPane(w *gui.Window, ctrl *app.Controller, st *app.State) gui.View {
 		Color:   th.ColorBackground,
 		Content: []gui.View{tabs, body},
 	})))
+}
+
+// sftpSurface wraps the SFTP view with close-fade opacity so A→B
+// exclusivity is not a hard unmount cut. Cover/collapse layout is
+// unchanged; only the shell mount + Opacity track Fade.
+func sftpSurface(w *gui.Window, ctrl *app.Controller, st *app.State, tab *app.Tab) gui.View {
+	fade := float32(1)
+	if s := st.SFTP[tab.SessID]; s != nil {
+		if s.Fade > 0 {
+			fade = s.Fade
+		} else if !tab.SFTPOpen {
+			fade = 0
+		}
+	}
+	cfg := flush(gui.ContainerCfg{
+		Sizing:  gui.FillFill,
+		Content: []gui.View{sftpui.View(w, ctrl, tab)},
+	})
+	if fade < 0.999 {
+		cfg.Opacity = gui.SomeF(fade)
+	}
+	return gui.Column(cfg)
 }
 
 // toolSidebar is the shared end-side animated slot for commands / perf /

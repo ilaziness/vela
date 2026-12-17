@@ -73,6 +73,12 @@ type SFTPState struct {
 	// stacking over it.
 	LocalCollapsed bool
 
+	// Fade is the shell surface opacity (0..1). Close tweens it to 0
+	// while SFTPOpen is already false so A→B exclusivity is not a hard
+	// unmount cut; the shell keeps the cover/collapse tree mounted
+	// while Fade > 0.
+	Fade float32
+
 	// Double-click tracking (go-gui has no click count).
 	LastLocalClick    string
 	LastLocalClickAt  time.Time
@@ -111,6 +117,7 @@ func newSFTPState(ownerKey, localDir string) *SFTPState {
 		LocalSelected:  make(map[string]bool),
 		RemoteSelected: make(map[string]bool),
 		LocalInput:     localDir,
+		Fade:           1,
 	}
 }
 

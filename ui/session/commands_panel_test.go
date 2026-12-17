@@ -9,6 +9,7 @@ import (
 	"github.com/ilaziness/vela/internal/i18n"
 	"github.com/ilaziness/vela/internal/termio"
 	"github.com/ilaziness/vela/ui/app"
+	"github.com/ilaziness/vela/ui/layout"
 )
 
 func TestCommandsTreeNodes(t *testing.T) {
@@ -72,7 +73,13 @@ func TestCommandsPanelGeometry(t *testing.T) {
 			Sizing: gui.FillFill,
 			Content: []gui.View{
 				gui.Label("term", gui.CurrentTheme().TextStyleBody),
-				CommandsPanel(ctrl, tab),
+				// Sidebar owns width in production; host Fixed here so
+				// standalone geometry still asserts the design width.
+				gui.Column(layout.Flush(gui.ContainerCfg{
+					Sizing:  gui.FixedFill,
+					Width:   commandsPanelWidth,
+					Content: []gui.View{CommandsPanel(ctrl, tab)},
+				})),
 				TabRail(ctrl, tab),
 			},
 		})

@@ -207,6 +207,25 @@ func TestSFTPCoversStage(t *testing.T) {
 	}
 }
 
+func TestSFTPSurfaceActiveDuringFade(t *testing.T) {
+	st := &State{
+		ActiveTab: "t1",
+		Tabs:      []Tab{{ID: "t1", Kind: TabSession, SessID: "s1", SFTPOpen: false}},
+		SFTP:      map[string]*SFTPState{"s1": {Fade: 0.4, LocalCollapsed: false}},
+	}
+	tab := st.TabByID("t1")
+	if !SFTPSurfaceActive(st, tab) {
+		t.Fatal("fade surface should stay mounted while Fade > 0")
+	}
+	if SFTPCoversStage(st, tab) {
+		t.Fatal("close-fade must not block term focus via SFTPCoversStage")
+	}
+	st.SFTP["s1"].Fade = 0
+	if SFTPSurfaceActive(st, tab) {
+		t.Fatal("Fade 0 should unmount the surface")
+	}
+}
+
 func TestSFTPToggleLocalPaneKeepsSession(t *testing.T) {
 	st := &State{
 		ActiveTab: "t1",

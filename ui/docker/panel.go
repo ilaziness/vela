@@ -93,10 +93,11 @@ func DockerPanel(w *gui.Window, ctrl *app.Controller, tab *app.Tab) gui.View {
 	}
 	content = append(content, body)
 
+	// Width is owned by the parent session-tool Sidebar; Fill avoids
+	// Fixed-360 crowding while the Sidebar is mid-slide.
 	return gui.Column(layout.Flush(gui.ContainerCfg{
 		ID:      "docker-panel-" + tab.ID,
-		Sizing:  gui.FixedFill,
-		Width:   dockerPanelWidth,
+		Sizing:  gui.FillFill,
 		Color:   th.ColorPanel,
 		Padding: gui.NewPadding(dockerPadH, dockerPadH, dockerPadH, dockerPadH),
 		Spacing: gui.SpacingTight,

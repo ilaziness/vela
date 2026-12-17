@@ -18,7 +18,6 @@ import (
 )
 
 const (
-	perfPanelWidth  float32 = 360
 	perfChartHeight float32 = 112
 	// perfChartPadLeft reserves room for y tick labels inside the
 	// panel card.
@@ -231,10 +230,11 @@ func PerfPanel(w *gui.Window, ctrl *app.Controller, tab *app.Tab) gui.View {
 func perfColumn(tab *app.Tab, header gui.View, rest ...gui.View) gui.View {
 	th := gui.CurrentTheme()
 	content := append([]gui.View{header}, rest...)
+	// Width is owned by the parent session-tool Sidebar; Fill avoids
+	// Fixed-360 crowding while the Sidebar is mid-slide.
 	return gui.Column(layout.Flush(gui.ContainerCfg{
 		ID:     "perf-panel-" + tab.ID,
-		Sizing: gui.FixedFill,
-		Width:  perfPanelWidth,
+		Sizing: gui.FillFill,
 		Color:  th.ColorPanel,
 		// The scrollbar overlays the edge instead of taking layout
 		// space, so the right pad reserves its footprint (theme gap +
