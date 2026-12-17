@@ -167,20 +167,55 @@ func SFTPCoversStage(st *State, tab *Tab) bool {
 	return true
 }
 
+// SFTPFadeAnimID is the animation ID that owns a session's surface
+// opacity tween. The shell uses it to tell a live fade from a resting
+// surface.
+func SFTPFadeAnimID(sessID string) string { return sftpFadeAnimID(sessID) }
+
 func sftpFadeAnimID(sessID string) string {
 	return "sftp-fade-" + sessID
 }
 
 // OpenSFTP shows the panel for the tab's session. Opening SFTP closes
-// other right tool panels (mutual exclusivity). The terminal keeps
-// running; focus follows placeSFTPFocus. Cover-stage and local-collapsed
-// layouts stay in the shell; only the toggle is unified.
+// other right tool panels (mutual exclusivity). When a tool panel is
+// already showing, the switch is sequenced like a tool A→B switch: the
+// tool collapses first, then SFTP opens. The terminal keeps running;
+// focus follows placeSFTPFocus. Cover-stage and local-collapsed layouts
+// stay in the shell; only the toggle is unified.
 func (c *Controller) OpenSFTP(w *gui.Window, tabID string) {
 	st := gui.State[State](w)
 	tab := st.TabByID(tabID)
 	if tab == nil || !SFTPControls(tab) {
 		return
 	}
+	// A tool panel owns the slot: let it slide out before the SFTP
+	// surface fades in, so the switch is not an instant swap.
+	if ActiveRightPanel(tab) != PanelNone {
+		closeToolPanels(tab)
+		tab.PendingTool = PanelSFTP
+		w.AnimationAdd(&gui.Animate{
+			AnimID: toolSwitchAnimID(tabID),
+			Delay:  toolSwitchDelay,
+			Callback: func(_ *gui.Animate, win *gui.Window) {
+				st := gui.State[State](win)
+				t := st.TabByID(tabID)
+				if t == nil || t.PendingTool != PanelSFTP {
+					return
+				}
+				t.PendingTool = PanelNone
+				c.openSFTPNow(win, t)
+			},
+		})
+		return
+	}
+	tab.PendingTool = PanelNone
+	w.AnimationRemove(toolSwitchAnimID(tabID))
+	c.openSFTPNow(w, tab)
+}
+
+// openSFTPNow mounts the panel immediately and fades it in.
+func (c *Controller) openSFTPNow(w *gui.Window, tab *Tab) {
+	st := gui.State[State](w)
 	sessID := tab.SessID
 	s := st.SFTP[sessID]
 	if s == nil {
@@ -189,11 +224,41 @@ func (c *Controller) OpenSFTP(w *gui.Window, tabID string) {
 	}
 	closeToolPanels(tab)
 	tab.SFTPOpen = true
-	s.Fade = 1
 	w.AnimationRemove(sftpFadeAnimID(sessID))
+	if s.Fade <= 0 {
+		// Fresh mount (or fully faded out): start from transparent so
+		// the surface fades in instead of popping.
+		s.Fade = 0
+	}
+	c.fadeInSFTP(w, sessID)
 	c.placeSFTPFocus(w, st, sessID)
 	ownerKey := s.OwnerKey
 	go c.initSFTP(w, sessID, ownerKey)
+}
+
+// fadeInSFTP tweens the surface opacity up from its current value so an
+// open is soft rather than a hard mount.
+func (c *Controller) fadeInSFTP(w *gui.Window, sessID string) {
+	s := gui.State[State](w).SFTP[sessID]
+	if s == nil {
+		return
+	}
+	from := s.Fade
+	if from >= 0.999 {
+		return
+	}
+	w.AnimationAdd(&gui.TweenAnimation{
+		AnimID:   sftpFadeAnimID(sessID),
+		From:     from,
+		To:       1,
+		Duration: sftpFadeDuration,
+		Easing:   gui.EaseOutCubic,
+		OnValue: func(v float32, win *gui.Window) {
+			if ss := gui.State[State](win).SFTP[sessID]; ss != nil {
+				ss.Fade = v
+			}
+		},
+	})
 }
 
 // placeSFTPFocus parks the keyboard for the current SFTP layout.
@@ -222,6 +287,8 @@ func (c *Controller) CloseSFTP(w *gui.Window, tabID string) {
 		return
 	}
 	tab.SFTPOpen = false
+	tab.PendingTool = PanelNone
+	w.AnimationRemove(toolSwitchAnimID(tabID))
 	if tab.SessID != "" {
 		c.focusActiveTerm(st)
 		c.startSFTPFadeOut(w, st, tab.SessID)

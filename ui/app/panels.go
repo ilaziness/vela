@@ -1,8 +1,21 @@
 package app
 
 import (
+	"time"
+
 	"github.com/go-gui-org/go-gui/gui"
 )
+
+// toolSwitchDelay is how long the outgoing panel keeps the slot before
+// the incoming one opens, so an A→B switch reads as collapse-then-
+// expand instead of an instant content swap. It sits just under the
+// Sidebar's 300ms close tween, so the panel is all but collapsed when
+// the next one starts expanding.
+const toolSwitchDelay = 220 * time.Millisecond
+
+func toolSwitchAnimID(tabID string) string {
+	return "tool-sidebar-switch-" + tabID
+}
 
 // PanelKind identifies the right-side tool panels that share one end
 // Sidebar slot next to the terminal (plus SFTP, which keeps its own
@@ -92,9 +105,88 @@ func (c *Controller) closeOtherRightPanels(w *gui.Window, tabID string, tab *Tab
 	closeToolPanels(tab)
 }
 
+// openToolPanel shows one tool panel immediately (no animation
+// sequencing). LastRightTool follows so the Sidebar keeps content
+// identity across the next close slide.
+func (c *Controller) openToolPanel(w *gui.Window, tab *Tab, kind PanelKind) {
+	if tab == nil {
+		return
+	}
+	tab.PendingTool = PanelNone
+	w.AnimationRemove(toolSwitchAnimID(tab.ID))
+	switch kind {
+	case PanelPerf:
+		tab.PerfOpen = true
+		tab.LastRightTool = PanelPerf
+		c.StartPerf(w, tab.SessID)
+	case PanelTunnel:
+		tab.TunnelOpen = true
+		tab.LastRightTool = PanelTunnel
+		if tab.BookmarkID != "" {
+			c.refreshTunnelRules(w, tab.BookmarkID)
+		}
+	case PanelTransfer:
+		tab.TransferOpen = true
+		tab.LastRightTool = PanelTransfer
+		c.refreshTransfers(w, tab.SessID)
+	case PanelCommands:
+		tab.CommandsOpen = true
+		tab.LastRightTool = PanelCommands
+		c.RefreshCommandsLibrary()
+	case PanelDocker:
+		tab.DockerOpen = true
+		tab.LastRightTool = PanelDocker
+		c.RefreshDocker(w, tab.SessID)
+	}
+}
+
+// isToolOpen reports whether kind is the tool panel currently open.
+func isToolOpen(tab *Tab, kind PanelKind) bool {
+	if tab == nil {
+		return false
+	}
+	switch kind {
+	case PanelPerf:
+		return tab.PerfOpen
+	case PanelTunnel:
+		return tab.TunnelOpen
+	case PanelTransfer:
+		return tab.TransferOpen
+	case PanelCommands:
+		return tab.CommandsOpen
+	case PanelDocker:
+		return tab.DockerOpen
+	}
+	return false
+}
+
+// switchToolPanel runs the A→B case: the open panel slides out first,
+// then the requested one opens, so the Sidebar collapses and expands
+// instead of swapping content in place. PendingTool records the
+// incoming kind so a second click can cancel it.
+func (c *Controller) switchToolPanel(w *gui.Window, tabID string, tab *Tab, kind PanelKind) {
+	c.closeOtherRightPanels(w, tabID, tab)
+	tab.PendingTool = kind
+	w.AnimationAdd(&gui.Animate{
+		AnimID: toolSwitchAnimID(tabID),
+		Delay:  toolSwitchDelay,
+		Callback: func(_ *gui.Animate, win *gui.Window) {
+			st := gui.State[State](win)
+			t := st.TabByID(tabID)
+			if t == nil || t.PendingTool != kind {
+				return
+			}
+			t.PendingTool = PanelNone
+			c.openToolPanel(win, t, kind)
+		},
+	})
+}
+
 // TogglePanel flips one side panel for a tab. Opening a panel closes
-// whichever of the others was open, including SFTP. Closing the perf
-// panel only hides it; the background poller keeps sampling until DropPerf.
+// whichever of the others was open, including SFTP; when another tool
+// was already showing, the switch is sequenced (collapse then expand).
+// Closing the perf panel only hides it; the background poller keeps
+// sampling until DropPerf.
 //
 // Perf/tunnel/transfer/docker require a connected SSH session. Commands
 // is available for any connected session protocol.
@@ -112,53 +204,23 @@ func (c *Controller) TogglePanel(w *gui.Window, tabID string, kind PanelKind) {
 	} else if !SSHHostControls(tab) {
 		return
 	}
-	switch kind {
-	case PanelPerf:
-		if tab.PerfOpen {
-			tab.PerfOpen = false
-			return
-		}
-		c.closeOtherRightPanels(w, tabID, tab)
-		tab.PerfOpen = true
-		tab.LastRightTool = PanelPerf
-		c.StartPerf(w, tab.SessID)
-	case PanelTunnel:
-		if tab.TunnelOpen {
-			tab.TunnelOpen = false
-			return
-		}
-		c.closeOtherRightPanels(w, tabID, tab)
-		tab.TunnelOpen = true
-		tab.LastRightTool = PanelTunnel
-		if tab.BookmarkID != "" {
-			c.refreshTunnelRules(w, tab.BookmarkID)
-		}
-	case PanelTransfer:
-		if tab.TransferOpen {
-			tab.TransferOpen = false
-			return
-		}
-		c.closeOtherRightPanels(w, tabID, tab)
-		tab.TransferOpen = true
-		tab.LastRightTool = PanelTransfer
-		c.refreshTransfers(w, tab.SessID)
-	case PanelCommands:
-		if tab.CommandsOpen {
-			tab.CommandsOpen = false
-			return
-		}
-		c.closeOtherRightPanels(w, tabID, tab)
-		tab.CommandsOpen = true
-		tab.LastRightTool = PanelCommands
-		c.RefreshCommandsLibrary()
-	case PanelDocker:
-		if tab.DockerOpen {
-			tab.DockerOpen = false
-			return
-		}
-		c.closeOtherRightPanels(w, tabID, tab)
-		tab.DockerOpen = true
-		tab.LastRightTool = PanelDocker
-		c.RefreshDocker(w, tab.SessID)
+	// A click on the panel that is still waiting to open cancels the
+	// switch instead of queueing it again.
+	if tab.PendingTool == kind {
+		tab.PendingTool = PanelNone
+		w.AnimationRemove(toolSwitchAnimID(tabID))
+		return
 	}
+	if isToolOpen(tab, kind) {
+		tab.PendingTool = PanelNone
+		w.AnimationRemove(toolSwitchAnimID(tabID))
+		closeToolPanels(tab)
+		return
+	}
+	// Another tool (or SFTP) owns the slot: let it slide out first.
+	if ActiveRightPanel(tab) != PanelNone {
+		c.switchToolPanel(w, tabID, tab, kind)
+		return
+	}
+	c.openToolPanel(w, tab, kind)
 }

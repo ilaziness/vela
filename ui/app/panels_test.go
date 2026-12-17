@@ -3,6 +3,7 @@ package app
 import (
 	"io"
 	"testing"
+	"time"
 
 	"github.com/go-gui-org/go-gui/gui"
 	"github.com/go-gui-org/go-term/term"
@@ -36,6 +37,13 @@ func serialSessionTab() Tab {
 	}
 }
 
+// settleToolSwitch advances the A→B switch delay so the pending panel
+// has opened. Tests call it after a toggle that replaces another panel.
+func settleToolSwitch(w *gui.Window) {
+	w.TestStep(400 * time.Millisecond)
+	_ = w.TestRender(nil)
+}
+
 // The side panels share the stage width, so opening one must close the
 // others (including SFTP); toggling the open one closes it.
 func TestTogglePanelExclusive(t *testing.T) {
@@ -56,6 +64,7 @@ func TestTogglePanelExclusive(t *testing.T) {
 
 	// Opening perf closes tunnel.
 	c.TogglePanel(w, "t1", PanelPerf)
+	settleToolSwitch(w)
 	tab = st.TabByID("t1")
 	if !tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen || tab.CommandsOpen || tab.DockerOpen || tab.SFTPOpen {
 		t.Fatalf("after perf: %+v", *tab)
@@ -63,6 +72,7 @@ func TestTogglePanelExclusive(t *testing.T) {
 
 	// Opening transfer closes perf and tunnel stays closed.
 	c.TogglePanel(w, "t1", PanelTransfer)
+	settleToolSwitch(w)
 	tab = st.TabByID("t1")
 	if tab.PerfOpen || tab.TunnelOpen || !tab.TransferOpen || tab.CommandsOpen || tab.DockerOpen || tab.SFTPOpen {
 		t.Fatalf("after transfer: %+v", *tab)
@@ -70,6 +80,7 @@ func TestTogglePanelExclusive(t *testing.T) {
 
 	// Opening docker closes transfer.
 	c.TogglePanel(w, "t1", PanelDocker)
+	settleToolSwitch(w)
 	tab = st.TabByID("t1")
 	if tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen || tab.CommandsOpen || !tab.DockerOpen || tab.SFTPOpen {
 		t.Fatalf("after docker: %+v", *tab)
@@ -77,6 +88,7 @@ func TestTogglePanelExclusive(t *testing.T) {
 
 	// Opening commands closes docker.
 	c.TogglePanel(w, "t1", PanelCommands)
+	settleToolSwitch(w)
 	tab = st.TabByID("t1")
 	if tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen || !tab.CommandsOpen || tab.DockerOpen || tab.SFTPOpen {
 		t.Fatalf("after commands: %+v", *tab)
@@ -84,6 +96,7 @@ func TestTogglePanelExclusive(t *testing.T) {
 
 	// Opening SFTP closes commands.
 	c.OpenSFTP(w, "t1")
+	settleToolSwitch(w)
 	tab = st.TabByID("t1")
 	if !tab.SFTPOpen || tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen || tab.CommandsOpen || tab.DockerOpen {
 		t.Fatalf("after sftp: %+v", *tab)
@@ -97,6 +110,7 @@ func TestTogglePanelExclusive(t *testing.T) {
 
 	// Opening tunnel closes SFTP.
 	c.TogglePanel(w, "t1", PanelTunnel)
+	settleToolSwitch(w)
 	tab = st.TabByID("t1")
 	if tab.SFTPOpen || !tab.TunnelOpen || tab.PerfOpen || tab.TransferOpen || tab.CommandsOpen || tab.DockerOpen {
 		t.Fatalf("after tunnel from sftp: %+v", *tab)
@@ -106,6 +120,59 @@ func TestTogglePanelExclusive(t *testing.T) {
 	c.TogglePanel(w, "t1", PanelTunnel)
 	if tab = st.TabByID("t1"); tab.CommandsOpen || tab.TransferOpen || tab.PerfOpen || tab.TunnelOpen || tab.DockerOpen || tab.SFTPOpen {
 		t.Fatalf("after tunnel close: %+v", *tab)
+	}
+}
+
+// An A→B switch collapses the open panel first: nothing is open during
+// the delay, and the incoming panel opens once it elapses.
+func TestTogglePanelSwitchSequenced(t *testing.T) {
+	st := &State{
+		ActiveTab: "t1",
+		Tabs:      []Tab{sshSessionTab()},
+	}
+	w := newTestWindow(t, st)
+	c := &Controller{logger: zap.NewNop(), sshMgr: ssh.NewManager(zap.NewNop(), "", nil, nil)}
+	defer c.DropPerf("s1")
+
+	c.TogglePanel(w, "t1", PanelCommands)
+	if tab := st.TabByID("t1"); !tab.CommandsOpen {
+		t.Fatal("expected commands open")
+	}
+
+	c.TogglePanel(w, "t1", PanelTunnel)
+	tab := st.TabByID("t1")
+	if tab.CommandsOpen || tab.TunnelOpen {
+		t.Fatalf("mid-switch both panels state: %+v", *tab)
+	}
+	if tab.PendingTool != PanelTunnel {
+		t.Fatalf("PendingTool=%v want PanelTunnel", tab.PendingTool)
+	}
+
+	settleToolSwitch(w)
+	tab = st.TabByID("t1")
+	if !tab.TunnelOpen || tab.CommandsOpen || tab.PendingTool != PanelNone {
+		t.Fatalf("after switch: %+v", *tab)
+	}
+}
+
+// Clicking the pending panel again cancels the switch instead of
+// reopening it.
+func TestTogglePanelSwitchCancelled(t *testing.T) {
+	st := &State{
+		ActiveTab: "t1",
+		Tabs:      []Tab{sshSessionTab()},
+	}
+	w := newTestWindow(t, st)
+	c := &Controller{logger: zap.NewNop(), sshMgr: ssh.NewManager(zap.NewNop(), "", nil, nil)}
+	defer c.DropPerf("s1")
+
+	c.TogglePanel(w, "t1", PanelCommands)
+	c.TogglePanel(w, "t1", PanelTunnel)
+	c.TogglePanel(w, "t1", PanelTunnel) // cancel
+
+	settleToolSwitch(w)
+	if tab := st.TabByID("t1"); tab.TunnelOpen || tab.CommandsOpen || tab.PendingTool != PanelNone {
+		t.Fatalf("cancelled switch still opened: %+v", *tab)
 	}
 }
 
@@ -140,6 +207,7 @@ func TestTogglePanelKeepsPerfPolling(t *testing.T) {
 
 	// Switch to transfer: panel closes, poller must keep running.
 	c.TogglePanel(w, "t1", PanelTransfer)
+	settleToolSwitch(w)
 	tab = st.TabByID("t1")
 	if tab.PerfOpen || !tab.TransferOpen {
 		t.Fatalf("after transfer: PerfOpen=%v TransferOpen=%v", tab.PerfOpen, tab.TransferOpen)
@@ -252,6 +320,7 @@ func TestTogglePanelFromSFTPRefocusesTerm(t *testing.T) {
 	}
 
 	c.TogglePanel(w, "t1", PanelTunnel)
+	settleToolSwitch(w)
 	tab = st.TabByID("t1")
 	if tab.SFTPOpen || !tab.TunnelOpen {
 		t.Fatalf("after tunnel from sftp: SFTPOpen=%v TunnelOpen=%v", tab.SFTPOpen, tab.TunnelOpen)

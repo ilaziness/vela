@@ -103,6 +103,9 @@ type Tab struct {
 	// end-side Sidebar so close animations still have content while
 	// Open flips to false. Not used for SFTP (cover/collapse layout).
 	LastRightTool PanelKind
+	// PendingTool is the panel that opens once the outgoing one has
+	// finished sliding out (A→B switch). PanelNone when nothing waits.
+	PendingTool PanelKind
 	// BookmarkID scopes persisted tunnel rules for this session: set
 	// when the tab was dialed from a saved bookmark, empty for quick
 	// connects (whose tunnels stay temporary).
@@ -424,6 +427,7 @@ func (t *Tab) SyncActive() {
 		t.PerfOpen = false
 		t.TunnelOpen = false
 		t.TransferOpen = false
+		t.PendingTool = PanelNone
 	}
 }
 

@@ -604,6 +604,7 @@ func (c *Controller) clearPaneNow(w *gui.Window, tabID string, idx int, sessID s
 		tab.TunnelOpen = false
 		tab.CommandsOpen = false
 		tab.DockerOpen = false
+		tab.PendingTool = PanelNone
 		w.ClearFocus()
 	}
 	c.focusActiveTerm(st)

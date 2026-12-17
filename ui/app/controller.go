@@ -600,6 +600,7 @@ func (c *Controller) markDisconnected(w *gui.Window, sessID string) {
 		tab.TunnelOpen = false
 		tab.CommandsOpen = false
 		tab.DockerOpen = false
+		tab.PendingTool = PanelNone
 	}
 	delete(st.SFTP, sessID)
 	// The SSH session is already dead: discard unsaved edits and

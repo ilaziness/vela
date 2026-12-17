@@ -130,26 +130,51 @@ func mainPane(w *gui.Window, ctrl *app.Controller, st *app.State) gui.View {
 	})))
 }
 
-// sftpSurface wraps the SFTP view with close-fade opacity so A→B
+// sftpSurface wraps the SFTP view with close/open opacity so A→B
 // exclusivity is not a hard unmount cut. Cover/collapse layout is
-// unchanged; only the shell mount + Opacity track Fade.
+// unchanged; only the mount and the per-shape opacity track Fade.
+//
+// go-gui opacity is per shape, not inherited by children, so the fade
+// is pushed down the generated subtree from AmendLayout (see
+// fadeSubtree) — setting it on this wrapper alone paints nothing.
 func sftpSurface(w *gui.Window, ctrl *app.Controller, st *app.State, tab *app.Tab) gui.View {
 	fade := float32(1)
 	if s := st.SFTP[tab.SessID]; s != nil {
-		if s.Fade > 0 {
+		switch {
+		case s.Fade > 0:
 			fade = s.Fade
-		} else if !tab.SFTPOpen {
+		case !tab.SFTPOpen:
+			fade = 0
+		case w.HasAnimation(app.SFTPFadeAnimID(tab.SessID)):
+			// Fade-in just started from 0: draw the first frame
+			// transparent instead of popping in at full opacity.
 			fade = 0
 		}
 	}
-	cfg := flush(gui.ContainerCfg{
+	return gui.Column(flush(gui.ContainerCfg{
+		ID:      "sftp-surface",
 		Sizing:  gui.FillFill,
 		Content: []gui.View{sftpui.View(w, ctrl, tab)},
-	})
-	if fade < 0.999 {
-		cfg.Opacity = gui.SomeF(fade)
+		AmendLayout: func(ctx gui.EventCtx) {
+			if fade >= 0.999 {
+				return
+			}
+			fadeSubtree(ctx.Layout, fade)
+		},
+	}))
+}
+
+// fadeSubtree multiplies the opacity of layout and everything below it.
+// Fades are read once per frame, so the walk is cheap and leaves no
+// state behind: the next generation rebuilds at full opacity.
+func fadeSubtree(layout *gui.Layout, alpha float32) {
+	if layout == nil || layout.Shape == nil || alpha >= 0.999 {
+		return
 	}
-	return gui.Column(cfg)
+	layout.Shape.Opacity *= alpha
+	for i := range layout.Children {
+		fadeSubtree(&layout.Children[i], alpha)
+	}
 }
 
 // toolSidebar is the shared end-side animated slot for commands / perf /
