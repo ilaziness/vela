@@ -146,44 +146,43 @@ func (c *Controller) openToolPanel(w *gui.Window, tab *Tab, kind PanelKind) {
 }
 
 // isToolOpen reports whether kind is the tool panel currently open.
+// PanelSFTP is excluded by every caller, and ActiveRightPanel ranks
+// SFTP first, so comparing it directly keeps the two in step.
 func isToolOpen(tab *Tab, kind PanelKind) bool {
-	if tab == nil {
-		return false
-	}
-	switch kind {
-	case PanelPerf:
-		return tab.PerfOpen
-	case PanelTunnel:
-		return tab.TunnelOpen
-	case PanelTransfer:
-		return tab.TransferOpen
-	case PanelCommands:
-		return tab.CommandsOpen
-	case PanelDocker:
-		return tab.DockerOpen
-	}
-	return false
+	return tab != nil && ActiveRightPanel(tab) == kind
 }
 
-// switchToolPanel runs the A→B case: the open panel slides out first,
-// then the requested one opens, so the Sidebar collapses and expands
-// instead of swapping content in place. PendingTool records the
-// incoming kind so a second click can cancel it.
-func (c *Controller) switchToolPanel(w *gui.Window, tabID string, tab *Tab, kind PanelKind) {
-	c.closeOtherRightPanels(w, tabID, tab)
+// afterToolSlideOut runs open once the outgoing panel has finished
+// sliding out. PendingTool records which kind waits so a repeat click
+// can cancel it, and so a callback that arrives after the tab changed
+// or the panel was closed again is dropped.
+func (c *Controller) afterToolSlideOut(w *gui.Window, tabID string, kind PanelKind, open func(*gui.Window, *Tab)) {
+	tab := gui.State[State](w).TabByID(tabID)
+	if tab == nil {
+		return
+	}
 	tab.PendingTool = kind
 	w.AnimationAdd(&gui.Animate{
 		AnimID: toolSwitchAnimID(tabID),
 		Delay:  toolSwitchDelay,
 		Callback: func(_ *gui.Animate, win *gui.Window) {
-			st := gui.State[State](win)
-			t := st.TabByID(tabID)
+			t := gui.State[State](win).TabByID(tabID)
 			if t == nil || t.PendingTool != kind {
 				return
 			}
 			t.PendingTool = PanelNone
-			c.openToolPanel(win, t, kind)
+			open(win, t)
 		},
+	})
+}
+
+// switchToolPanel runs the A→B case: the open panel slides out first,
+// then the requested one opens, so the Sidebar collapses and expands
+// instead of swapping content in place.
+func (c *Controller) switchToolPanel(w *gui.Window, tabID string, tab *Tab, kind PanelKind) {
+	c.closeOtherRightPanels(w, tabID, tab)
+	c.afterToolSlideOut(w, tabID, kind, func(win *gui.Window, t *Tab) {
+		c.openToolPanel(win, t, kind)
 	})
 }
 

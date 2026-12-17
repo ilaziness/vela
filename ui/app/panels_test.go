@@ -287,6 +287,40 @@ func TestTogglePanelCommandsOnSerial(t *testing.T) {
 	}
 }
 
+// Opening SFTP while it is already mounted (the panel's retry button)
+// must not take the A→B switch path: there is no slide to sequence, so
+// it opens at once instead of waiting out the switch delay.
+func TestOpenSFTPAlreadyOpenSkipsSwitchDelay(t *testing.T) {
+	st := &State{
+		ActiveTab: "t1",
+		Tabs:      []Tab{sshSessionTab()},
+		SFTP:      map[string]*SFTPState{},
+	}
+	w := newTestWindow(t, st)
+	c := &Controller{logger: zap.NewNop(), sshMgr: ssh.NewManager(zap.NewNop(), "", nil, nil)}
+	defer c.DropPerf("s1")
+
+	c.OpenSFTP(w, "t1")
+	tab := st.TabByID("t1")
+	if !tab.SFTPOpen {
+		t.Fatal("expected SFTP open")
+	}
+
+	// Re-open without advancing any animation: it must already be open
+	// again, with no pending switch queued.
+	c.OpenSFTP(w, "t1")
+	tab = st.TabByID("t1")
+	if !tab.SFTPOpen {
+		t.Fatal("re-open left SFTP closed")
+	}
+	if tab.PendingTool != PanelNone {
+		t.Fatalf("re-open queued a pending switch: %v", tab.PendingTool)
+	}
+	if w.HasAnimation(toolSwitchAnimID("t1")) {
+		t.Fatal("re-open armed the switch delay timer")
+	}
+}
+
 // Opening a tool while SFTP is open must CloseSFTP (not only clear
 // SFTPOpen) so placeSFTPFocus's stolen keyboard returns to the term.
 func TestTogglePanelFromSFTPRefocusesTerm(t *testing.T) {

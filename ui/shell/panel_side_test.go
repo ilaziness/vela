@@ -1,12 +1,10 @@
 package shell_test
 
 import (
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/go-gui-org/go-gui/gui"
-	"github.com/go-gui-org/go-gui/gui/backend/soft"
 
 	"github.com/ilaziness/vela/internal/i18n"
 	"github.com/ilaziness/vela/ui/app"
@@ -29,9 +27,13 @@ func TestToolSidebarEndSidePinsContent(t *testing.T) {
 
 	open := w.TestRender(render)
 	openSb := mustShape(t, w, open, "session-tool-sidebar")
-	openPanel := mustShape(t, w, open, "commands-panel-t1")
 	if absDiff(openSb.Width, 360) > geomEps {
 		t.Fatalf("open sidebar width=%.1f want 360", openSb.Width)
+	}
+	// At rest the panel fills the slot exactly.
+	openPanel := mustShape(t, w, open, "commands-panel-t1")
+	if absDiff(openPanel.Width, openSb.Width) > 2 {
+		t.Fatalf("open panel width=%.1f sidebar=%.1f want Fill", openPanel.Width, openSb.Width)
 	}
 
 	// Close and look at a mid-slide frame.
@@ -57,10 +59,4 @@ func TestToolSidebarEndSidePinsContent(t *testing.T) {
 		t.Fatalf("mid-slide panel right=%.1f slot right=%.1f; content must pin to the outer edge",
 			panelRight, slotRight)
 	}
-
-	png := filepath.Join(t.TempDir(), "tool-sidebar-mid-slide.png")
-	if err := soft.RenderToPNG(w, 2, png); err != nil {
-		t.Fatal(err)
-	}
-	_ = openPanel
 }

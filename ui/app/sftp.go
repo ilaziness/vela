@@ -167,14 +167,13 @@ func SFTPCoversStage(st *State, tab *Tab) bool {
 	return true
 }
 
-// SFTPFadeAnimID is the animation ID that owns a session's surface
-// opacity tween. The shell uses it to tell a live fade from a resting
-// surface.
-func SFTPFadeAnimID(sessID string) string { return sftpFadeAnimID(sessID) }
-
 func sftpFadeAnimID(sessID string) string {
 	return "sftp-fade-" + sessID
 }
+
+// SFTPFadeAnimID exposes the fade's animation ID so the shell can tell
+// a live fade from a resting surface without duplicating the key.
+func SFTPFadeAnimID(sessID string) string { return sftpFadeAnimID(sessID) }
 
 // OpenSFTP shows the panel for the tab's session. Opening SFTP closes
 // other right tool panels (mutual exclusivity). When a tool panel is
@@ -188,23 +187,20 @@ func (c *Controller) OpenSFTP(w *gui.Window, tabID string) {
 	if tab == nil || !SFTPControls(tab) {
 		return
 	}
+	// Already mounted (the panel's retry button re-opens it): there is
+	// no slide to sequence, so skip the switch delay.
+	if tab.SFTPOpen {
+		tab.PendingTool = PanelNone
+		w.AnimationRemove(toolSwitchAnimID(tabID))
+		c.openSFTPNow(w, tab)
+		return
+	}
 	// A tool panel owns the slot: let it slide out before the SFTP
 	// surface fades in, so the switch is not an instant swap.
 	if ActiveRightPanel(tab) != PanelNone {
 		closeToolPanels(tab)
-		tab.PendingTool = PanelSFTP
-		w.AnimationAdd(&gui.Animate{
-			AnimID: toolSwitchAnimID(tabID),
-			Delay:  toolSwitchDelay,
-			Callback: func(_ *gui.Animate, win *gui.Window) {
-				st := gui.State[State](win)
-				t := st.TabByID(tabID)
-				if t == nil || t.PendingTool != PanelSFTP {
-					return
-				}
-				t.PendingTool = PanelNone
-				c.openSFTPNow(win, t)
-			},
+		c.afterToolSlideOut(w, tabID, PanelSFTP, func(win *gui.Window, t *Tab) {
+			c.openSFTPNow(win, t)
 		})
 		return
 	}

@@ -44,16 +44,7 @@ func Root(w *gui.Window, ctrl *app.Controller, chrome Chrome) gui.View {
 			// Same tween as the tool slot so both docks move alike.
 			TweenDuration: app.SidebarSlideDuration,
 			TweenEasing:   gui.EaseInOutCubic,
-			Content: []gui.View{
-				gui.Row(flush(gui.ContainerCfg{
-					Sizing: gui.FixedFill,
-					Width:  sidePanelWidth,
-					Content: []gui.View{
-						SidePanel(w, ctrl),
-						vRule(),
-					},
-				})),
-			},
+			Content:       pinnedPanelContent(sidePanelWidth, SidePanel(w, ctrl), vRule()),
 		}),
 	}
 	cols = append(cols, mainPane(w, ctrl, st))
@@ -183,6 +174,19 @@ func fadeSubtree(layout *gui.Layout, alpha float32) {
 	}
 }
 
+// pinnedPanelContent wraps a dock's content at its design width so a
+// sliding SidePanel can pin it to the outer edge (Side: PanelSideEnd /
+// PanelSideStart) and cut it on the inner one. Without the fixed width
+// the content would shrink with the slot, reflow every frame, and Side
+// would be inert.
+func pinnedPanelContent(width float32, content ...gui.View) []gui.View {
+	return []gui.View{gui.Column(flush(gui.ContainerCfg{
+		Sizing:  gui.FixedFill,
+		Width:   width,
+		Content: content,
+	}))}
+}
+
 // toolSidebar is the shared end-side animated slot for commands / perf /
 // tunnel / transfer / docker. SFTP is excluded (cover/collapse elsewhere).
 func toolSidebar(w *gui.Window, ctrl *app.Controller, tab *app.Tab) gui.View {
@@ -199,13 +203,8 @@ func toolSidebar(w *gui.Window, ctrl *app.Controller, tab *app.Tab) gui.View {
 		if v := toolPanelView(w, ctrl, tab, show); v != nil {
 			// Keep the panel's design width while the slot slides, so
 			// SidePanel's Side=End can pin it to the outer edge and cut
-			// it on the inner one. Without this the content would shrink
-			// with the slot, reflow every frame, and Side would be inert.
-			content = []gui.View{gui.Column(flush(gui.ContainerCfg{
-				Sizing:  gui.FixedFill,
-				Width:   width,
-				Content: []gui.View{v},
-			}))}
+			// it on the inner one.
+			content = pinnedPanelContent(width, v)
 		}
 	}
 	return gui.SidePanel(gui.SidePanelCfg{
@@ -255,11 +254,7 @@ func agentDock(w *gui.Window, ctrl *app.Controller, st *app.State, first gui.Vie
 	if st.AgentOpen || st.AgentKeepContent {
 		// Fixed design width, clipped by the sliding slot: the close
 		// slide cuts the panel instead of reflowing it every frame.
-		content = []gui.View{gui.Column(flush(gui.ContainerCfg{
-			Sizing:  gui.FixedFill,
-			Width:   agentSidebarWidth,
-			Content: []gui.View{agentui.Panel(w, ctrl)},
-		}))}
+		content = pinnedPanelContent(agentSidebarWidth, agentui.Panel(w, ctrl))
 	}
 	return gui.Row(flush(gui.ContainerCfg{
 		Sizing: gui.FillFill,
