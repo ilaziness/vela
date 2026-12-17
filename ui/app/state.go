@@ -167,6 +167,9 @@ type State struct {
 	// so close animations still have Panel content while Open flips to
 	// false (same role as Tab.LastRightTool for tool panels).
 	AgentKeepContent bool
+	// AgentRatio is the first-pane share of the agent split, written by
+	// dragging its divider. Zero means never dragged (default split).
+	AgentRatio float32
 	// AgentSessionID selects the active AI chat session.
 	AgentSessionID string
 	// AgentSessions feeds the session picker list.

@@ -1,6 +1,7 @@
 package shell_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/go-gui-org/go-gui/gui"
@@ -42,11 +43,16 @@ func TestIconRailButtonGeometry(t *testing.T) {
 	}
 }
 
+// findID locates a widget by leaf or by effective ID. The effective ID
+// carries the ID-bearing ancestor chain, so a dock nested under another
+// ID-bearing container matches on the ":leaf" suffix rather than the
+// bare leaf.
 func findID(ly *gui.Layout, id string) (*gui.Layout, bool) {
 	if ly == nil || ly.Shape == nil {
 		return nil, false
 	}
-	if ly.Shape.ID == id {
+	got := ly.Shape.ID
+	if got == id || strings.HasSuffix(got, gui.IDSep+id) {
 		return ly, true
 	}
 	for i := range ly.Children {

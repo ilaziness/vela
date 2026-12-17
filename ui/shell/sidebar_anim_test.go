@@ -156,8 +156,8 @@ func TestSessionToolSidebarAlwaysMounted(t *testing.T) {
 }
 
 // TestAgentCloseKeepsContentDuringSlide checks AgentKeepContent mirrors
-// LastRightTool: mid-close the panel content stays mounted while width
-// is still animating down.
+// LastRightTool: mid-close the panel content stays mounted while the
+// dock's splitter ratio is still animating down.
 func TestAgentCloseKeepsContentDuringSlide(t *testing.T) {
 	i18n.SetLanguage("en")
 	st := &app.State{AgentOpen: true, AgentKeepContent: true}
@@ -173,21 +173,60 @@ func TestAgentCloseKeepsContentDuringSlide(t *testing.T) {
 	if _, ok := findID(open, "agent-panel"); !ok {
 		t.Fatal("agent-panel missing while open")
 	}
-	sb := mustShape(t, w, open, "agent-sidebar")
-	if absDiff(sb.Width, 380) > geomEps {
-		t.Fatalf("open agent-sidebar width=%.1f want 380", sb.Width)
+	// The dock is the splitter's second pane; its width is the ratio's
+	// share of the split, not a fixed 380.
+	openPane := mustShape(t, w, open, "agent-split:pane:second")
+	if openPane.Width <= geomEps {
+		t.Fatalf("open agent pane width=%.1f want > 0", openPane.Width)
 	}
+	openWidth := openPane.Width
 
-	st.AgentOpen = false
+	// Drive the real close path so the ratio tween runs.
+	ctrl := &app.Controller{}
+	ctrl.AgentToggle(w)
+	if st.AgentOpen {
+		t.Fatal("AgentToggle did not close the assistant")
+	}
 	w.TestStep(0)
 	_ = w.TestRender(nil)
-	w.TestStep(50 * time.Millisecond)
+	w.TestStep(60 * time.Millisecond)
 	mid := w.TestRender(nil)
-	sb = mustShape(t, w, mid, "agent-sidebar")
-	if sb.Width <= geomEps || sb.Width >= 380-geomEps {
-		t.Fatalf("mid-close agent-sidebar width=%.1f want between 0 and 380", sb.Width)
+	midPane := mustShape(t, w, mid, "agent-split:pane:second")
+	if midPane.Width <= geomEps || midPane.Width >= openWidth-geomEps {
+		t.Fatalf("mid-close agent pane width=%.1f want between 0 and %.1f",
+			midPane.Width, openWidth)
 	}
 	if _, ok := findID(mid, "agent-panel"); !ok {
 		t.Fatal("agent-panel dropped mid-close; AgentKeepContent should keep content during slide")
+	}
+}
+
+// TestAgentSplitterIsDraggable guards the regression this fix exists
+// for: the assistant divider must be a real Splitter whose drag writes
+// the stored ratio, not a fixed-width sliding panel.
+func TestAgentSplitterIsDraggable(t *testing.T) {
+	i18n.SetLanguage("en")
+	st := &app.State{AgentOpen: true, AgentKeepContent: true}
+	w := gui.NewTestWindow(t, gui.WindowCfg{
+		Width:  1000,
+		Height: 700,
+		State:  st,
+	})
+	root := w.TestRender(func(win *gui.Window) gui.View {
+		return shell.Root(win, &app.Controller{}, shell.Chrome{})
+	})
+	if _, ok := findID(root, "agent-split"); !ok {
+		t.Fatal("agent-split missing; the assistant divider is not a Splitter")
+	}
+	// A drag writes the ratio through OnChange. Simulate the value the
+	// handle reports and confirm the state and layout follow it.
+	st.AgentRatio = app.ClampAgentRatio(0.5)
+	mid := w.TestRender(nil)
+	pane := mustShape(t, w, mid, "agent-split:pane:second")
+	split := mustShape(t, w, mid, "agent-split")
+	// ratio 0.5 → the dock takes roughly the right half, less the handle.
+	if pane.Width <= split.Width*0.35 || pane.Width >= split.Width*0.65 {
+		t.Fatalf("dock width=%.1f of split %.1f; a dragged ratio must resize it",
+			pane.Width, split.Width)
 	}
 }

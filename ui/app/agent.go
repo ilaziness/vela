@@ -167,6 +167,46 @@ func (c *Controller) applySessionTitle(st *State, sessionID, title string) {
 	}
 }
 
+// AgentSlideAnimID names the tween that slides the assistant dock open
+// and closed by moving its splitter ratio.
+const AgentSlideAnimID = "agent-dock-slide"
+
+// AgentDefaultRatio is the first-pane share the dock opens at when the
+// divider has never been dragged (~35% of the stage for the assistant).
+const AgentDefaultRatio float32 = 0.65
+
+// ClampAgentRatio keeps the assistant usable: the first pane keeps at
+// least 40% and the dock at most 5% of the split.
+func ClampAgentRatio(r float32) float32 {
+	if r < 0.4 {
+		return 0.4
+	}
+	if r > 0.95 {
+		return 0.95
+	}
+	return r
+}
+
+// AgentSplitRatio is the first-pane share to render: the stored drag
+// ratio, or the default when the divider was never dragged.
+func AgentSplitRatio(st *State) float32 {
+	if st.AgentRatio > 0 {
+		return ClampAgentRatio(st.AgentRatio)
+	}
+	return AgentDefaultRatio
+}
+
+// AgentClosing reports whether the dock is mid-close: the panel is no
+// longer open but its slide is still running. The shell renders the
+// splitter uncollapsed at the animated ratio while this holds, so the
+// slide is visible instead of snapping shut.
+func AgentClosing(w *gui.Window) bool {
+	if gui.State[State](w).AgentOpen {
+		return false
+	}
+	return w.HasAnimation(AgentSlideAnimID)
+}
+
 // AgentToggle opens or closes the assistant side panel.
 func (c *Controller) AgentToggle(w *gui.Window) {
 	st := gui.State[State](w)
@@ -177,6 +217,40 @@ func (c *Controller) AgentToggle(w *gui.Window) {
 		c.syncAgentProviderSelection(st)
 		c.AgentEnsureLoaded(w)
 	}
+	c.slideAgentDock(w, st.AgentOpen)
+}
+
+// slideAgentDock animates the divider between open and closed. It moves
+// the same Splitter ratio the drag writes, so the slide and the user's
+// resize share one value instead of two competing ones.
+func (c *Controller) slideAgentDock(w *gui.Window, open bool) {
+	st := gui.State[State](w)
+	var from, to float32
+	if open {
+		// Grow in from the collapsed edge to the remembered split.
+		from = 1
+		to = AgentSplitRatio(st)
+	} else {
+		from = AgentSplitRatio(st)
+		to = 1
+	}
+	w.AnimationAdd(&gui.TweenAnimation{
+		AnimID:   AgentSlideAnimID,
+		From:     from,
+		To:       to,
+		Duration: SidebarSlideDuration,
+		Easing:   gui.EaseInOutCubic,
+		OnValue: func(v float32, win *gui.Window) {
+			gui.State[State](win).AgentRatio = v
+		},
+		OnDone: func(win *gui.Window) {
+			s := gui.State[State](win)
+			if !s.AgentOpen {
+				// Closed rest is the collapsed edge, not a stored ratio.
+				s.AgentRatio = 0
+			}
+		},
+	})
 }
 
 // AgentOpenPanel opens the panel (used by deep links / first enable).

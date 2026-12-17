@@ -15,10 +15,13 @@ import (
 	tunnelui "github.com/ilaziness/vela/ui/tunnel"
 )
 
-// agentSidebarWidth is the fixed animated width for the AI assistant.
-// Open/close uses go-gui Sidebar; live splitter resize was removed so
-// the dock can slide (see PR notes).
+// agentSidebarWidth is the default width the assistant dock opens at;
+// the divider can then be dragged from there. Kept as a width because
+// the dock's default share is expressed as a ratio of the stage.
 const agentSidebarWidth float32 = 380
+
+// agentSidebarMinWidth keeps the assistant usable while it is open.
+const agentSidebarMinWidth float32 = 280
 
 // Root builds the edge-to-edge shell: icon rail | [bookmarks Sidebar] | main.
 func Root(w *gui.Window, ctrl *app.Controller, chrome Chrome) gui.View {
@@ -242,36 +245,58 @@ func toolPanelView(w *gui.Window, ctrl *app.Controller, tab *app.Tab, kind app.P
 	}
 }
 
-// agentDock places first beside an always-mounted agent Sidebar so
-// open/close animates width. The Sidebar stays in the tree when closed
-// (Open=false → width 0) to keep stage effective IDs stable. Panel
-// content follows the tool-sidebar LastRightTool pattern: once shown,
-// keep building it while Open is false so the close slide is not an
-// empty strip (go-gui drops children only when animated width hits 0).
+// agentDock docks the assistant on the right of first. The divider is a
+// real Splitter, so the assistant can be resized by dragging; the same
+// splitter also plays the open/close slide by animating its ratio, which
+// keeps one widget responsible for both.
+//
+// The splitter is unconditional: focus, blur tracking and scroll offsets
+// are keyed by effective ID, so mounting it only while open re-keyed the
+// first pane on every toggle. Closed keeps the tree and collapses the
+// second pane.
 func agentDock(w *gui.Window, ctrl *app.Controller, st *app.State, first gui.View) gui.View {
-	th := gui.CurrentTheme()
+	// The panel content follows the tool-sidebar LastRightTool pattern:
+	// once shown, keep building it while Open is false so the close
+	// slide is not an empty strip.
 	var content []gui.View
 	if st.AgentOpen || st.AgentKeepContent {
-		// Fixed design width, clipped by the sliding slot: the close
-		// slide cuts the panel instead of reflowing it every frame.
-		content = pinnedPanelContent(agentSidebarWidth, agentui.Panel(w, ctrl))
+		content = []gui.View{agentui.Panel(w, ctrl)}
 	}
-	return gui.Row(flush(gui.ContainerCfg{
-		Sizing: gui.FillFill,
-		Content: []gui.View{
-			first,
-			gui.SidePanel(gui.SidePanelCfg{
-				ID:      "agent-sidebar",
-				Open:    st.AgentOpen,
-				Width:   agentSidebarWidth,
-				Color:   th.ColorPanel,
-				Padding: gui.PaddingNone,
-				// End dock, same slide feel as the tool panels.
-				Side:          gui.PanelSideEnd,
-				TweenDuration: app.SidebarSlideDuration,
-				TweenEasing:   gui.EaseInOutCubic,
-				Content:       content,
-			}),
+
+	cfg := gui.SplitterCfg{
+		ID:          "agent-split",
+		Orientation: gui.SplitterHorizontal,
+		Sizing:      gui.FillFill,
+		First: gui.SplitterPaneCfg{
+			Content: []gui.View{first},
+			MinSize: 240,
 		},
-	}))
+		Second: gui.SplitterPaneCfg{
+			Content: content,
+			MinSize: agentSidebarMinWidth,
+		},
+	}
+	if !st.AgentOpen && !app.AgentClosing(w) {
+		// Closed: the second pane sits at zero width and the handle is
+		// painted out (a handle cannot go below a pixel). No OnChange
+		// either, so a stray press on the invisible line cannot rewrite
+		// the stored ratio.
+		cfg.Collapsed = gui.SplitterCollapseSecond
+		cfg.Second.Collapsible = true
+		cfg.HandleSize = gui.SomeF(1)
+		cfg.ColorHandle = gui.ColorTransparent
+		cfg.ColorGrip = gui.ColorTransparent
+		return gui.Splitter(cfg)
+	}
+	// Open, or still sliding closed: render the animated ratio so the
+	// slide is visible rather than snapping shut.
+	cfg.Ratio = gui.SomeF(app.AgentSplitRatio(st))
+	cfg.HandleSize = gui.SomeF(4)
+	cfg.OnChange = func(r float32, _ gui.SplitterCollapsed, ctx gui.EventCtx) {
+		// Dragging stores the user's split; the open animation must not
+		// fight it, so the tween is dropped once the user takes over.
+		ctx.Window.AnimationRemove(app.AgentSlideAnimID)
+		gui.State[app.State](ctx.Window).AgentRatio = app.ClampAgentRatio(r)
+	}
+	return gui.Splitter(cfg)
 }

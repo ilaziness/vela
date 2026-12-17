@@ -26,11 +26,11 @@ func TestAgentToggleKeepsStageIDs(t *testing.T) {
 		State:  st,
 	})
 	closed := collectEffectiveIDs(t, w)
-	if _, ok := closed["session-tabs"]; !ok {
+	if !hasLeafID(closed, "session-tabs") {
 		t.Fatal("session-tabs missing while the assistant is closed")
 	}
-	if !hasIDPrefix(closed, "agent-sidebar") {
-		t.Fatal("agent Sidebar is not mounted while closed")
+	if !hasIDPrefix(closed, "agent-split") {
+		t.Fatal("agent splitter is not mounted while closed")
 	}
 
 	st.AgentOpen = true
@@ -50,12 +50,12 @@ func TestAgentToggleKeepsStageIDsFrameless(t *testing.T) {
 		State:  st,
 	})
 	closed := collectEffectiveIDs(t, w)
-	if _, ok := closed["session-tabs"]; !ok {
+	if !hasLeafID(closed, "session-tabs") {
 		t.Fatal("frameless tab bar missing while the assistant is closed")
 	}
 	// Tab bar stays outside the agent row (full-width caption).
 	for id := range closed {
-		if strings.Contains(id, "agent-sidebar") && strings.HasSuffix(id, "session-tabs") {
+		if strings.Contains(id, "agent-split") && strings.HasSuffix(id, "session-tabs") {
 			t.Fatalf("frameless tab bar is under the agent Sidebar: %q", id)
 		}
 	}
@@ -81,9 +81,15 @@ func TestAgentPanelGeometryFramed(t *testing.T) {
 	if absDiff(hdr.Y, tabs.Y) > geomEps {
 		t.Fatalf("framed agent-header Y=%.1f tab Y=%.1f, want same row", hdr.Y, tabs.Y)
 	}
-	sb := mustShape(t, w, root, "agent-sidebar")
+	sb := mustShape(t, w, root, "agent-split")
 	if hdr.X+geomEps < sb.X {
-		t.Fatalf("framed agent-header X=%.1f not inside agent-sidebar x=%.1f", hdr.X, sb.X)
+		t.Fatalf("framed agent-header X=%.1f not inside agent-split x=%.1f", hdr.X, sb.X)
+	}
+	// The dock sits in the splitter's second pane, so the assistant
+	// never covers the terminal.
+	if hdr.X+geomEps < sb.X+sb.Width/2 {
+		t.Fatalf("framed agent-header X=%.1f not in the splitter's right pane (split x=%.1f w=%.1f)",
+			hdr.X, sb.X, sb.Width)
 	}
 }
 
@@ -92,7 +98,7 @@ func TestAgentPanelGeometryFrameless(t *testing.T) {
 	st := &app.State{Frameless: true, AgentOpen: true}
 	w, root := renderShell(t, st, "agent-geom-frameless.png")
 	tabs := mustShape(t, w, root, "session-tabs")
-	sb := mustShape(t, w, root, "agent-sidebar")
+	sb := mustShape(t, w, root, "agent-split")
 	hdr := mustShape(t, w, root, "agent-header")
 
 	if hdr.Y+geomEps < tabs.Y+tabs.Height {
@@ -102,11 +108,11 @@ func TestAgentPanelGeometryFrameless(t *testing.T) {
 	tabRight := tabs.X + tabs.Width
 	sbRight := sb.X + sb.Width
 	if absDiff(tabRight, sbRight) > geomEps {
-		t.Fatalf("frameless tab right=%.1f agent-sidebar right=%.1f, want full-width align", tabRight, sbRight)
+		t.Fatalf("frameless tab right=%.1f agent-split right=%.1f, want full-width align", tabRight, sbRight)
 	}
 	hdrRight := hdr.X + hdr.Width
 	if absDiff(hdrRight, sbRight) > geomEps {
-		t.Fatalf("frameless agent-header right=%.1f agent-sidebar right=%.1f, want docked to the right pane",
+		t.Fatalf("frameless agent-header right=%.1f agent-split right=%.1f, want docked to the right pane",
 			hdrRight, sbRight)
 	}
 	if hdr.X <= tabs.X+tabs.Width/2 {
@@ -168,9 +174,23 @@ func assertIDsKept(t *testing.T, before, after map[string]struct{}, step string)
 	}
 }
 
+// hasLeafID reports whether a leaf is present under any ID scope. The
+// agent dock nests the stage under the splitter, so stage IDs carry an
+// "agent-split:pane:first:" prefix.
+func hasLeafID(ids map[string]struct{}, leaf string) bool {
+	for id := range ids {
+		if id == leaf || strings.HasSuffix(id, ":"+leaf) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasIDPrefix matches a leaf prefix under any ID scope, for the same
+// reason hasLeafID does.
 func hasIDPrefix(ids map[string]struct{}, prefix string) bool {
 	for id := range ids {
-		if strings.HasPrefix(id, prefix) {
+		if strings.HasPrefix(id, prefix) || strings.Contains(id, ":"+prefix) {
 			return true
 		}
 	}
