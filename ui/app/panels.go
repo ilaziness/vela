@@ -6,12 +6,17 @@ import (
 	"github.com/go-gui-org/go-gui/gui"
 )
 
+// SidebarSlideDuration is the go-gui Sidebar open/close tween used by
+// the shell for both side slots. The tool-switch delay derives from it,
+// so an A→B swap collapses and expands at the same speed as a single
+// toggle instead of using a hand-tuned duration.
+const SidebarSlideDuration = 260 * time.Millisecond
+
 // toolSwitchDelay is how long the outgoing panel keeps the slot before
-// the incoming one opens, so an A→B switch reads as collapse-then-
-// expand instead of an instant content swap. It sits just under the
-// Sidebar's 300ms close tween, so the panel is all but collapsed when
-// the next one starts expanding.
-const toolSwitchDelay = 220 * time.Millisecond
+// the incoming one opens. It is most of a slide, so the panel is nearly
+// collapsed when the next one starts expanding — a continuous
+// collapse-then-expand rather than a content swap or a dead gap.
+const toolSwitchDelay = SidebarSlideDuration * 3 / 4
 
 func toolSwitchAnimID(tabID string) string {
 	return "tool-sidebar-switch-" + tabID

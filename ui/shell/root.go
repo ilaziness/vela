@@ -39,6 +39,9 @@ func Root(w *gui.Window, ctrl *app.Controller, chrome Chrome) gui.View {
 			Width:   sidePanelWidth,
 			Color:   th.ColorPanel,
 			Padding: gui.PaddingNone,
+			// Same tween as the tool slot so both docks move alike.
+			TweenDuration: app.SidebarSlideDuration,
+			TweenEasing:   gui.EaseInOutCubic,
 			Content: []gui.View{
 				gui.Row(flush(gui.ContainerCfg{
 					Sizing: gui.FillFill,
@@ -200,7 +203,11 @@ func toolSidebar(w *gui.Window, ctrl *app.Controller, tab *app.Tab) gui.View {
 		Width:   width,
 		Color:   th.ColorPanel,
 		Padding: gui.PaddingNone,
-		Content: content,
+		// One shared slide duration keeps a single toggle and an A→B
+		// switch moving at the same speed.
+		TweenDuration: app.SidebarSlideDuration,
+		TweenEasing:   gui.EaseInOutCubic,
+		Content:       content,
 	})
 }
 
