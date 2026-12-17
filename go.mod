@@ -5,7 +5,7 @@ go 1.27.3
 require (
 	github.com/firebase/genkit/go v1.14.0
 	github.com/go-gui-org/go-charts v0.37.0
-	github.com/go-gui-org/go-gui v0.101.0
+	github.com/go-gui-org/go-gui v0.101.1-0.20261217005958-cc218cfcf9ae
 	github.com/go-gui-org/go-term v0.21.0
 	github.com/google/dotprompt/go v0.0.0-20261118215426-97751971e864
 	github.com/lestrrat-go/file-rotatelogs v2.4.0+incompatible

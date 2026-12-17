@@ -31,20 +31,23 @@ func Root(w *gui.Window, ctrl *app.Controller, chrome Chrome) gui.View {
 		IconRail(w, ctrl, chrome),
 		vRule(),
 		// Always mount so Open animates width instead of mount/unmount.
-		// Trailing vRule lives inside the Sidebar so it slides with the
-		// panel instead of hard-cutting when Open flips.
-		w.Sidebar(gui.SidebarCfg{
+		// Trailing vRule lives inside the panel so it slides with it
+		// instead of hard-cutting when Open flips.
+		gui.SidePanel(gui.SidePanelCfg{
 			ID:      "quick-connect-sidebar",
 			Open:    qcOpen,
 			Width:   sidePanelWidth,
 			Color:   th.ColorPanel,
 			Padding: gui.PaddingNone,
+			// Left dock: content pinned to the outer (left) edge.
+			Side: gui.PanelSideStart,
 			// Same tween as the tool slot so both docks move alike.
 			TweenDuration: app.SidebarSlideDuration,
 			TweenEasing:   gui.EaseInOutCubic,
 			Content: []gui.View{
 				gui.Row(flush(gui.ContainerCfg{
-					Sizing: gui.FillFill,
+					Sizing: gui.FixedFill,
+					Width:  sidePanelWidth,
 					Content: []gui.View{
 						SidePanel(w, ctrl),
 						vRule(),
@@ -194,15 +197,27 @@ func toolSidebar(w *gui.Window, ctrl *app.Controller, tab *app.Tab) gui.View {
 	var content []gui.View
 	if show != app.PanelNone {
 		if v := toolPanelView(w, ctrl, tab, show); v != nil {
-			content = []gui.View{v}
+			// Keep the panel's design width while the slot slides, so
+			// SidePanel's Side=End can pin it to the outer edge and cut
+			// it on the inner one. Without this the content would shrink
+			// with the slot, reflow every frame, and Side would be inert.
+			content = []gui.View{gui.Column(flush(gui.ContainerCfg{
+				Sizing:  gui.FixedFill,
+				Width:   width,
+				Content: []gui.View{v},
+			}))}
 		}
 	}
-	return w.Sidebar(gui.SidebarCfg{
+	return gui.SidePanel(gui.SidePanelCfg{
 		ID:      "session-tool-sidebar",
 		Open:    open,
 		Width:   width,
 		Color:   th.ColorPanel,
 		Padding: gui.PaddingNone,
+		// End dock: content pinned to the outer (right) edge and cut on
+		// the inner edge, so the panel slides in from the window edge
+		// instead of reading as a wipe.
+		Side: gui.PanelSideEnd,
 		// One shared slide duration keeps a single toggle and an A→B
 		// switch moving at the same speed.
 		TweenDuration: app.SidebarSlideDuration,
@@ -238,19 +253,29 @@ func agentDock(w *gui.Window, ctrl *app.Controller, st *app.State, first gui.Vie
 	th := gui.CurrentTheme()
 	var content []gui.View
 	if st.AgentOpen || st.AgentKeepContent {
-		content = []gui.View{agentui.Panel(w, ctrl)}
+		// Fixed design width, clipped by the sliding slot: the close
+		// slide cuts the panel instead of reflowing it every frame.
+		content = []gui.View{gui.Column(flush(gui.ContainerCfg{
+			Sizing:  gui.FixedFill,
+			Width:   agentSidebarWidth,
+			Content: []gui.View{agentui.Panel(w, ctrl)},
+		}))}
 	}
 	return gui.Row(flush(gui.ContainerCfg{
 		Sizing: gui.FillFill,
 		Content: []gui.View{
 			first,
-			w.Sidebar(gui.SidebarCfg{
+			gui.SidePanel(gui.SidePanelCfg{
 				ID:      "agent-sidebar",
 				Open:    st.AgentOpen,
 				Width:   agentSidebarWidth,
 				Color:   th.ColorPanel,
 				Padding: gui.PaddingNone,
-				Content: content,
+				// End dock, same slide feel as the tool panels.
+				Side:          gui.PanelSideEnd,
+				TweenDuration: app.SidebarSlideDuration,
+				TweenEasing:   gui.EaseInOutCubic,
+				Content:       content,
 			}),
 		},
 	}))

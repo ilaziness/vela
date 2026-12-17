@@ -67,9 +67,10 @@ func TestQuickConnectSidebarAlwaysMounted(t *testing.T) {
 	}
 }
 
-// TestQuickConnectVRuleTracksSidebar ensures the trailing divider is
-// inside the Sidebar (slides with Open) rather than a sibling that
-// hard-cuts when Open flips.
+// TestQuickConnectVRuleTracksSidebar ensures the panel content keeps
+// its design width inside the sliding slot: the divider rides with the
+// content and the slot clips it, rather than the content reflowing
+// every frame as the width animates.
 func TestQuickConnectVRuleTracksSidebar(t *testing.T) {
 	i18n.SetLanguage("en")
 	st := &app.State{}
@@ -87,14 +88,18 @@ func TestQuickConnectVRuleTracksSidebar(t *testing.T) {
 	open := settleSidebarOpenEdge(t, w, 400*time.Millisecond)
 	sb := mustShape(t, w, open, "quick-connect-sidebar")
 	side := mustShape(t, w, open, "side-panel")
-	// side-panel + inner vRule share the Sidebar width.
-	if side.X+geomEps < sb.X || side.X+side.Width > sb.X+sb.Width+geomEps {
-		t.Fatalf("side-panel x=%.1f w=%.1f not inside sidebar x=%.1f w=%.1f",
-			side.X, side.Width, sb.X, sb.Width)
+	// side-panel + inner vRule share the panel's design width, and the
+	// content is pinned to the start edge so the divider sits at the
+	// far side of it.
+	if absDiff(side.Width, 220) > geomEps {
+		t.Fatalf("side-panel width=%.1f want design width 220 (content must not reflow)",
+			side.Width)
 	}
-	if side.Width >= sb.Width-geomEps {
-		t.Fatalf("side-panel width=%.1f should leave room for inner vRule (sidebar=%.1f)",
-			side.Width, sb.Width)
+	if absDiff(side.X, sb.X) > geomEps {
+		t.Fatalf("side-panel x=%.1f want pinned to the panel start edge x=%.1f", side.X, sb.X)
+	}
+	if sb.Width > side.Width+geomEps {
+		t.Fatalf("sidebar width=%.1f wider than its content %.1f", sb.Width, side.Width)
 	}
 }
 
