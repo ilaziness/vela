@@ -15,15 +15,35 @@ import (
 	tunnelui "github.com/ilaziness/vela/ui/tunnel"
 )
 
-// Root builds the edge-to-edge shell: icon rail | [bookmarks] | main.
+// agentSidebarWidth is the fixed animated width for the AI assistant.
+// Open/close uses go-gui Sidebar; live splitter resize was removed so
+// the dock can slide (see PR notes).
+const agentSidebarWidth float32 = 380
+
+// Root builds the edge-to-edge shell: icon rail | [bookmarks Sidebar] | main.
 func Root(w *gui.Window, ctrl *app.Controller, chrome Chrome) gui.View {
 	st := gui.State[app.State](w)
 	st.EnsureDefaults(ctrl.NewSSHDraft)
 	th := gui.CurrentTheme()
 
-	cols := []gui.View{IconRail(w, ctrl, chrome), vRule()}
-	if st.SideVisible && st.ActiveNav == navQuickConnect {
-		cols = append(cols, SidePanel(w, ctrl), vRule())
+	qcOpen := st.SideVisible && st.ActiveNav == navQuickConnect
+	cols := []gui.View{
+		IconRail(w, ctrl, chrome),
+		vRule(),
+		// Always mount so Open animates width instead of mount/unmount.
+		w.Sidebar(gui.SidebarCfg{
+			ID:      "quick-connect-sidebar",
+			Open:    qcOpen,
+			Width:   sidePanelWidth,
+			Color:   th.ColorPanel,
+			Padding: gui.PaddingNone,
+			Content: []gui.View{SidePanel(w, ctrl)},
+		}),
+	}
+	// Divider only while open so a closed panel leaves no stranded rule.
+	// The Sidebar clips during the close slide; the rule pops with Open.
+	if qcOpen {
+		cols = append(cols, vRule())
 	}
 	cols = append(cols, mainPane(w, ctrl, st))
 	if st.Frameless {
@@ -52,142 +72,122 @@ func mainPane(w *gui.Window, ctrl *app.Controller, st *app.State) gui.View {
 		body = session.FormHost(w, ctrl, tab)
 	}
 
-	// [terminal] [side panel?] | [tool rail?] — the rail belongs to any
-	// live connected session. Commands is protocol-agnostic; sftp /
-	// perf / tunnel / transfers stay SSH-only. Dual-pane SFTP stacks
-	// over the stage; a collapsed local pane sits beside the terminal.
-	// The rail and tab bar stay visible and the terminal keeps running.
+	// [terminal (+ SFTP cover/collapse)] [tool Sidebar?] | [tool rail?]
+	// Commands is protocol-agnostic; sftp / perf / tunnel / transfers /
+	// docker stay SSH-only. SFTP keeps cover-stage and local-collapsed
+	// layouts; other tools share one end-side Sidebar with exclusivity.
 	if tab != nil && tab.Kind == app.TabSession && tab.SessID != "" {
 		stage := body
-		if tab.Protocol == termio.ProtocolSSH {
-			if tab.PerfOpen {
+		if tab.Protocol == termio.ProtocolSSH && tab.SFTPOpen {
+			sftpView := sftpui.View(w, ctrl, tab)
+			if app.SFTPCoversStage(st, tab) {
+				stage = gui.Stack(flush(gui.ContainerCfg{
+					Sizing:  gui.FillFill,
+					Content: []gui.View{stage, sftpView},
+				}))
+			} else {
 				stage = gui.Row(flush(gui.ContainerCfg{
 					Sizing:  gui.FillFill,
-					Content: []gui.View{stage, session.PerfPanel(w, ctrl, tab)},
+					Content: []gui.View{stage, sftpView},
 				}))
 			}
-			if tab.TunnelOpen {
-				stage = gui.Row(flush(gui.ContainerCfg{
-					Sizing:  gui.FillFill,
-					Content: []gui.View{stage, tunnelui.TunnelPanel(ctrl, tab)},
-				}))
-			}
-			if tab.TransferOpen {
-				stage = gui.Row(flush(gui.ContainerCfg{
-					Sizing:  gui.FillFill,
-					Content: []gui.View{stage, transferui.TransferPanel(ctrl, tab)},
-				}))
-			}
-			if tab.DockerOpen {
-				stage = gui.Row(flush(gui.ContainerCfg{
-					Sizing:  gui.FillFill,
-					Content: []gui.View{stage, dockerui.DockerPanel(w, ctrl, tab)},
-				}))
-			}
-			if tab.SFTPOpen {
-				sftpView := sftpui.View(w, ctrl, tab)
-				if app.SFTPCoversStage(st, tab) {
-					stage = gui.Stack(flush(gui.ContainerCfg{
-						Sizing:  gui.FillFill,
-						Content: []gui.View{stage, sftpView},
-					}))
-				} else {
-					stage = gui.Row(flush(gui.ContainerCfg{
-						Sizing:  gui.FillFill,
-						Content: []gui.View{stage, sftpView},
-					}))
-				}
-			}
-		}
-		if tab.CommandsOpen {
-			stage = gui.Row(flush(gui.ContainerCfg{
-				Sizing:  gui.FillFill,
-				Content: []gui.View{stage, session.CommandsPanel(ctrl, tab)},
-			}))
 		}
 		body = gui.Row(flush(gui.ContainerCfg{
-			Sizing:  gui.FillFill,
-			Content: []gui.View{stage, vRule(), session.TabRail(ctrl, tab)},
+			Sizing: gui.FillFill,
+			Content: []gui.View{
+				stage,
+				toolSidebar(w, ctrl, tab),
+				vRule(),
+				session.TabRail(ctrl, tab),
+			},
 		}))
 	}
 
 	tabs := session.TabBar(w, ctrl)
 	// Framed: the agent is a sibling of the whole stage so its header
 	// lines up with the tab bar. Frameless: the tab bar is the caption
-	// strip and stays full-width; the splitter only shares the body
-	// (terminal / form / tool rails) with the agent.
+	// strip and stays full-width; the agent Sidebar only shares the body.
 	if st.Frameless {
 		return gui.Column(flush(gui.ContainerCfg{
 			Sizing:  gui.FillFill,
 			Color:   th.ColorBackground,
-			Content: []gui.View{tabs, agentSplit(w, ctrl, st, body)},
+			Content: []gui.View{tabs, agentDock(w, ctrl, st, body)},
 		}))
 	}
-	return agentSplit(w, ctrl, st, gui.Column(flush(gui.ContainerCfg{
+	return agentDock(w, ctrl, st, gui.Column(flush(gui.ContainerCfg{
 		Sizing:  gui.FillFill,
 		Color:   th.ColorBackground,
 		Content: []gui.View{tabs, body},
 	})))
 }
 
-// agentSplit docks the assistant on the right of first. Ratio is the
-// first-pane share, clamped so the agent never exceeds 60% of the split.
-// The splitter is unconditional: focus, blur tracking and scroll offsets
-// are keyed by effective ID, so adding it only while open re-keyed the
-// first pane on every toggle. Closed keeps the tree and collapses the
-// second pane.
-func agentSplit(w *gui.Window, ctrl *app.Controller, st *app.State, first gui.View) gui.View {
-	ratio := st.AgentRatio
-	if ratio <= 0 || ratio >= 1 {
-		ratio = 0.65
+// toolSidebar is the shared end-side animated slot for commands / perf /
+// tunnel / transfer / docker. SFTP is excluded (cover/collapse elsewhere).
+func toolSidebar(w *gui.Window, ctrl *app.Controller, tab *app.Tab) gui.View {
+	th := gui.CurrentTheme()
+	kind := app.ActiveToolSidebar(tab)
+	open := kind != app.PanelNone
+	show := kind
+	if show == app.PanelNone {
+		show = tab.LastRightTool
 	}
-	cfg := gui.SplitterCfg{
-		ID:          "agent-split",
-		Orientation: gui.SplitterHorizontal,
-		Sizing:      gui.FillFill,
-		First: gui.SplitterPaneCfg{
-			Content: []gui.View{first},
-			MinSize: 240,
-		},
-		Second: gui.SplitterPaneCfg{
-			MinSize: 280,
-		},
-	}
-	if st.AgentOpen {
-		cfg.Ratio = gui.SomeF(ratio)
-		cfg.Second.Content = []gui.View{agentui.Panel(w, ctrl)}
-		cfg.HandleSize = gui.SomeF(4)
-		cfg.OnChange = func(r float32, _ gui.SplitterCollapsed, ctx gui.EventCtx) {
-			r = f32Clamp01(r)
-			if r < 0.4 {
-				r = 0.4
-			}
-			if r > 0.95 {
-				r = 0.95
-			}
-			gui.State[app.State](ctx.Window).AgentRatio = r
+	width := app.RightPanelWidth(show)
+	var content []gui.View
+	if show != app.PanelNone {
+		if v := toolPanelView(w, ctrl, tab, show); v != nil {
+			content = []gui.View{v}
 		}
-		return gui.Splitter(cfg)
 	}
-	// Closed: an empty second pane pinned to zero. Collapsible is what lets
-	// the splitter honour the collapse; the handle cannot go below a pixel, so
-	// it is painted out rather than left as a line at the window edge, and with
-	// no divider to drag it takes no OnChange — a stray press there must not
-	// rewrite the stored ratio.
-	cfg.Collapsed = gui.SplitterCollapseSecond
-	cfg.Second.Collapsible = true
-	cfg.HandleSize = gui.SomeF(1)
-	cfg.ColorHandle = gui.ColorTransparent
-	cfg.ColorGrip = gui.ColorTransparent
-	return gui.Splitter(cfg)
+	return w.Sidebar(gui.SidebarCfg{
+		ID:      "session-tool-sidebar",
+		Open:    open,
+		Width:   width,
+		Color:   th.ColorPanel,
+		Padding: gui.PaddingNone,
+		Content: content,
+	})
 }
 
-func f32Clamp01(v float32) float32 {
-	if v < 0 {
-		return 0
+func toolPanelView(w *gui.Window, ctrl *app.Controller, tab *app.Tab, kind app.PanelKind) gui.View {
+	switch kind {
+	case app.PanelPerf:
+		return session.PerfPanel(w, ctrl, tab)
+	case app.PanelTunnel:
+		return tunnelui.TunnelPanel(ctrl, tab)
+	case app.PanelTransfer:
+		return transferui.TransferPanel(ctrl, tab)
+	case app.PanelCommands:
+		return session.CommandsPanel(ctrl, tab)
+	case app.PanelDocker:
+		return dockerui.DockerPanel(w, ctrl, tab)
+	default:
+		return nil
 	}
-	if v > 1 {
-		return 1
+}
+
+// agentDock places first beside an always-mounted agent Sidebar so
+// open/close animates width. The Sidebar stays in the tree when closed
+// (Open=false → width 0) to keep stage effective IDs stable. Panel
+// content is only built while open so bind/header logic does not run
+// against an idle controller (close slide may be an empty strip).
+func agentDock(w *gui.Window, ctrl *app.Controller, st *app.State, first gui.View) gui.View {
+	th := gui.CurrentTheme()
+	var content []gui.View
+	if st.AgentOpen {
+		content = []gui.View{agentui.Panel(w, ctrl)}
 	}
-	return v
+	return gui.Row(flush(gui.ContainerCfg{
+		Sizing: gui.FillFill,
+		Content: []gui.View{
+			first,
+			w.Sidebar(gui.SidebarCfg{
+				ID:      "agent-sidebar",
+				Open:    st.AgentOpen,
+				Width:   agentSidebarWidth,
+				Color:   th.ColorPanel,
+				Padding: gui.PaddingNone,
+				Content: content,
+			}),
+		},
+	}))
 }

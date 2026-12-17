@@ -83,7 +83,8 @@ type Tab struct {
 	PerfOpen bool
 	// SFTPOpen remembers whether this tab's SFTP panel is shown. Dual
 	// pane stacks over the terminal; collapsed local mode places the
-	// remote pane beside it instead.
+	// remote pane beside it instead. Mutually exclusive with the other
+	// right tool panels at the toggle level.
 	SFTPOpen bool
 	// TransferOpen remembers whether this tab's transfer panel is shown
 	// on the right-side tool rail.
@@ -98,6 +99,10 @@ type Tab struct {
 	// DockerOpen remembers whether this tab's container panel is shown
 	// on the right-side tool rail (SSH only).
 	DockerOpen bool
+	// LastRightTool remembers the last non-SFTP tool panel shown in the
+	// end-side Sidebar so close animations still have content while
+	// Open flips to false. Not used for SFTP (cover/collapse layout).
+	LastRightTool PanelKind
 	// BookmarkID scopes persisted tunnel rules for this session: set
 	// when the tab was dialed from a saved bookmark, empty for quick
 	// connects (whose tunnels stay temporary).
@@ -155,8 +160,8 @@ type State struct {
 	ConnectTreeClicks NodeClickArm
 	// AgentOpen shows the AI assistant side panel docked on the right edge.
 	AgentOpen bool
-	// AgentRatio is the terminal share of the stage/agent splitter (0..1);
-	// the agent pane is clamped to at most 60% of the stage width.
+	// AgentRatio is retained for compatibility; agent open/close now uses
+	// a fixed-width Sidebar animation instead of a live splitter ratio.
 	AgentRatio float32
 	// AgentSessionID selects the active AI chat session.
 	AgentSessionID string

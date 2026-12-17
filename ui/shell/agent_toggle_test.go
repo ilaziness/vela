@@ -15,10 +15,9 @@ import (
 
 const geomEps float32 = 1
 
-// TestAgentToggleKeepsStageIDs guards the unconditional splitter: it puts the
-// stage under the "agent-split"/"pane:first" scopes, and focus, blur tracking
-// and scroll offsets are keyed by effective ID, so building it only while the
-// assistant is open re-keyed the whole stage on every toggle.
+// TestAgentToggleKeepsStageIDs guards the always-mounted agent Sidebar:
+// focus, blur tracking and scroll offsets are keyed by effective ID, so
+// building the dock only while open would re-key the stage on toggle.
 func TestAgentToggleKeepsStageIDs(t *testing.T) {
 	st := &app.State{}
 	w := gui.NewTestWindow(t, gui.WindowCfg{
@@ -27,10 +26,11 @@ func TestAgentToggleKeepsStageIDs(t *testing.T) {
 		State:  st,
 	})
 	closed := collectEffectiveIDs(t, w)
-	// The stage is scoped even with the assistant closed; an unscoped
-	// "session-tabs" here means the splitter came back conditionally.
-	if _, ok := closed["agent-split:pane:first:session-tabs"]; !ok {
-		t.Fatalf("stage is not under the splitter scope while the assistant is closed")
+	if _, ok := closed["session-tabs"]; !ok {
+		t.Fatal("session-tabs missing while the assistant is closed")
+	}
+	if !hasIDPrefix(closed, "agent-sidebar") {
+		t.Fatal("agent Sidebar is not mounted while closed")
 	}
 
 	st.AgentOpen = true
@@ -53,13 +53,14 @@ func TestAgentToggleKeepsStageIDsFrameless(t *testing.T) {
 	if _, ok := closed["session-tabs"]; !ok {
 		t.Fatal("frameless tab bar missing while the assistant is closed")
 	}
+	// Tab bar stays outside the agent row (full-width caption).
 	for id := range closed {
-		if strings.HasPrefix(id, "agent-split:pane:first:") && strings.HasSuffix(id, "session-tabs") {
-			t.Fatalf("frameless tab bar is under the splitter: %q", id)
+		if strings.Contains(id, "agent-sidebar") && strings.HasSuffix(id, "session-tabs") {
+			t.Fatalf("frameless tab bar is under the agent Sidebar: %q", id)
 		}
 	}
-	if !hasIDPrefix(closed, "agent-split:pane:first:connect-proto-") {
-		t.Fatal("connect form is not under the splitter scope")
+	if !hasIDPrefix(closed, "connect-proto-") {
+		t.Fatal("connect form missing while assistant closed")
 	}
 
 	st.AgentOpen = true
@@ -80,6 +81,10 @@ func TestAgentPanelGeometryFramed(t *testing.T) {
 	if absDiff(hdr.Y, tabs.Y) > geomEps {
 		t.Fatalf("framed agent-header Y=%.1f tab Y=%.1f, want same row", hdr.Y, tabs.Y)
 	}
+	sb := mustShape(t, w, root, "agent-sidebar")
+	if hdr.X+geomEps < sb.X {
+		t.Fatalf("framed agent-header X=%.1f not inside agent-sidebar x=%.1f", hdr.X, sb.X)
+	}
 }
 
 func TestAgentPanelGeometryFrameless(t *testing.T) {
@@ -87,29 +92,26 @@ func TestAgentPanelGeometryFrameless(t *testing.T) {
 	st := &app.State{Frameless: true, AgentOpen: true}
 	w, root := renderShell(t, st, "agent-geom-frameless.png")
 	tabs := mustShape(t, w, root, "session-tabs")
-	split := mustShape(t, w, root, "agent-split")
+	sb := mustShape(t, w, root, "agent-sidebar")
 	hdr := mustShape(t, w, root, "agent-header")
 
 	if hdr.Y+geomEps < tabs.Y+tabs.Height {
 		t.Fatalf("frameless agent-header Y=%.1f sits in the tab row (tab y=%.1f h=%.1f)",
 			hdr.Y, tabs.Y, tabs.Height)
 	}
-	if absDiff(tabs.X, split.X) > geomEps {
-		t.Fatalf("frameless tab X=%.1f split X=%.1f, want full-width align", tabs.X, split.X)
-	}
 	tabRight := tabs.X + tabs.Width
-	splitRight := split.X + split.Width
-	if absDiff(tabRight, splitRight) > geomEps {
-		t.Fatalf("frameless tab right=%.1f split right=%.1f, want full-width align", tabRight, splitRight)
+	sbRight := sb.X + sb.Width
+	if absDiff(tabRight, sbRight) > geomEps {
+		t.Fatalf("frameless tab right=%.1f agent-sidebar right=%.1f, want full-width align", tabRight, sbRight)
 	}
 	hdrRight := hdr.X + hdr.Width
-	if absDiff(hdrRight, splitRight) > geomEps {
-		t.Fatalf("frameless agent-header right=%.1f split right=%.1f, want docked to the right pane",
-			hdrRight, splitRight)
+	if absDiff(hdrRight, sbRight) > geomEps {
+		t.Fatalf("frameless agent-header right=%.1f agent-sidebar right=%.1f, want docked to the right pane",
+			hdrRight, sbRight)
 	}
-	if hdr.X <= split.X+split.Width/2 {
-		t.Fatalf("frameless agent-header X=%.1f not in the right half of the split (x=%.1f w=%.1f)",
-			hdr.X, split.X, split.Width)
+	if hdr.X <= tabs.X+tabs.Width/2 {
+		t.Fatalf("frameless agent-header X=%.1f not in the right half (tab w=%.1f)",
+			hdr.X, tabs.Width)
 	}
 }
 

@@ -51,7 +51,8 @@ func TabRail(ctrl *app.Controller, tab *app.Tab) gui.View {
 	var sshTools []gui.View
 	if app.SSHHostControls(tab) {
 		// Host tools bind to a login shell; PTY-exec tabs omit them.
-		// Side panels share the stage width — TogglePanel keeps one open.
+		// Right tools (incl. SFTP) are mutually exclusive via TogglePanel /
+		// ToggleSFTP — opening one closes the others.
 		sshTools = []gui.View{
 			toolBtn(toolPerf, gui.IconActivity, i18n.T("shell.tools.perf"), th, tab.PerfOpen, func(ctx gui.EventCtx) {
 				ctx.Consume()

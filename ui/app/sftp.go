@@ -146,8 +146,10 @@ func SFTPCoversStage(st *State, tab *Tab) bool {
 	return true
 }
 
-// OpenSFTP shows the panel for the tab's session. The terminal keeps
-// running; focus follows placeSFTPFocus.
+// OpenSFTP shows the panel for the tab's session. Opening SFTP closes
+// other right tool panels (mutual exclusivity). The terminal keeps
+// running; focus follows placeSFTPFocus. Cover-stage and local-collapsed
+// layouts stay in the shell; only the toggle is unified.
 func (c *Controller) OpenSFTP(w *gui.Window, tabID string) {
 	st := gui.State[State](w)
 	tab := st.TabByID(tabID)
@@ -160,6 +162,7 @@ func (c *Controller) OpenSFTP(w *gui.Window, tabID string) {
 		s = newSFTPState(tab.OwnerKey, c.initialLocalDir())
 		st.SFTP[sessID] = s
 	}
+	closeToolPanels(tab)
 	tab.SFTPOpen = true
 	c.placeSFTPFocus(w, st, sessID)
 	ownerKey := s.OwnerKey

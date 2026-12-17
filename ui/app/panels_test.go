@@ -24,11 +24,12 @@ func serialSessionTab() Tab {
 }
 
 // The side panels share the stage width, so opening one must close the
-// others; toggling the open one closes it.
+// others (including SFTP); toggling the open one closes it.
 func TestTogglePanelExclusive(t *testing.T) {
 	st := &State{
 		ActiveTab: "t1",
 		Tabs:      []Tab{sshSessionTab()},
+		SFTP:      map[string]*SFTPState{},
 	}
 	w := newTestWindow(t, st)
 	c := &Controller{logger: zap.NewNop(), sshMgr: ssh.NewManager(zap.NewNop(), "", nil, nil)}
@@ -36,42 +37,62 @@ func TestTogglePanelExclusive(t *testing.T) {
 
 	c.TogglePanel(w, "t1", PanelTunnel)
 	tab := st.TabByID("t1")
-	if !tab.TunnelOpen || tab.PerfOpen || tab.TransferOpen || tab.CommandsOpen || tab.DockerOpen {
+	if !tab.TunnelOpen || tab.PerfOpen || tab.TransferOpen || tab.CommandsOpen || tab.DockerOpen || tab.SFTPOpen {
 		t.Fatalf("after tunnel: %+v", *tab)
 	}
 
 	// Opening perf closes tunnel.
 	c.TogglePanel(w, "t1", PanelPerf)
 	tab = st.TabByID("t1")
-	if !tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen || tab.CommandsOpen || tab.DockerOpen {
+	if !tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen || tab.CommandsOpen || tab.DockerOpen || tab.SFTPOpen {
 		t.Fatalf("after perf: %+v", *tab)
 	}
 
 	// Opening transfer closes perf and tunnel stays closed.
 	c.TogglePanel(w, "t1", PanelTransfer)
 	tab = st.TabByID("t1")
-	if tab.PerfOpen || tab.TunnelOpen || !tab.TransferOpen || tab.CommandsOpen || tab.DockerOpen {
+	if tab.PerfOpen || tab.TunnelOpen || !tab.TransferOpen || tab.CommandsOpen || tab.DockerOpen || tab.SFTPOpen {
 		t.Fatalf("after transfer: %+v", *tab)
 	}
 
 	// Opening docker closes transfer.
 	c.TogglePanel(w, "t1", PanelDocker)
 	tab = st.TabByID("t1")
-	if tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen || tab.CommandsOpen || !tab.DockerOpen {
+	if tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen || tab.CommandsOpen || !tab.DockerOpen || tab.SFTPOpen {
 		t.Fatalf("after docker: %+v", *tab)
 	}
 
 	// Opening commands closes docker.
 	c.TogglePanel(w, "t1", PanelCommands)
 	tab = st.TabByID("t1")
-	if tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen || !tab.CommandsOpen || tab.DockerOpen {
+	if tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen || !tab.CommandsOpen || tab.DockerOpen || tab.SFTPOpen {
 		t.Fatalf("after commands: %+v", *tab)
 	}
 
+	// Opening SFTP closes commands.
+	c.OpenSFTP(w, "t1")
+	tab = st.TabByID("t1")
+	if !tab.SFTPOpen || tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen || tab.CommandsOpen || tab.DockerOpen {
+		t.Fatalf("after sftp: %+v", *tab)
+	}
+	if ActiveRightPanel(tab) != PanelSFTP {
+		t.Fatalf("ActiveRightPanel=%v want PanelSFTP", ActiveRightPanel(tab))
+	}
+	if ActiveToolSidebar(tab) != PanelNone {
+		t.Fatalf("ActiveToolSidebar=%v want PanelNone while SFTP open", ActiveToolSidebar(tab))
+	}
+
+	// Opening tunnel closes SFTP.
+	c.TogglePanel(w, "t1", PanelTunnel)
+	tab = st.TabByID("t1")
+	if tab.SFTPOpen || !tab.TunnelOpen || tab.PerfOpen || tab.TransferOpen || tab.CommandsOpen || tab.DockerOpen {
+		t.Fatalf("after tunnel from sftp: %+v", *tab)
+	}
+
 	// Toggling the open panel closes it.
-	c.TogglePanel(w, "t1", PanelCommands)
-	if tab = st.TabByID("t1"); tab.CommandsOpen || tab.TransferOpen || tab.PerfOpen || tab.TunnelOpen || tab.DockerOpen {
-		t.Fatalf("after commands close: %+v", *tab)
+	c.TogglePanel(w, "t1", PanelTunnel)
+	if tab = st.TabByID("t1"); tab.CommandsOpen || tab.TransferOpen || tab.PerfOpen || tab.TunnelOpen || tab.DockerOpen || tab.SFTPOpen {
+		t.Fatalf("after tunnel close: %+v", *tab)
 	}
 }
 
@@ -150,7 +171,7 @@ func TestTogglePanelRejectsNonSession(t *testing.T) {
 	c.TogglePanel(w, "t1", PanelCommands)
 	c.TogglePanel(w, "t2", PanelCommands)
 	for _, tab := range st.Tabs {
-		if tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen || tab.CommandsOpen || tab.DockerOpen {
+		if tab.PerfOpen || tab.TunnelOpen || tab.TransferOpen || tab.CommandsOpen || tab.DockerOpen || tab.SFTPOpen {
 			t.Fatalf("panel opened on ineligible tab: %+v", tab)
 		}
 	}
