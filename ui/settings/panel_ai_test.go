@@ -80,6 +80,31 @@ func TestAIGeneralBodyLayoutAndAddProvider(t *testing.T) {
 		prevY = ly.Shape.Y
 	}
 
+	assertAITabsOnOneRow(t, win, root)
+
+	// The tab bar switches the section body: 工具 replaces 常规's fields.
+	if err := win.TestClick(gui.ScopeID("settings-ai-tabs", "tab", aiTabTools)); err != nil {
+		t.Fatal(err)
+	}
+	if st.AITab != aiTabTools {
+		t.Fatalf("AITab = %q, want %q", st.AITab, aiTabTools)
+	}
+	root = win.TestRender(nil)
+	if ids := win.ResolveID("settings-ai-search"); len(ids) == 0 {
+		t.Fatal("expected tools body after selecting the tools tab")
+	} else if _, ok := root.FindByID(ids[0]); !ok {
+		t.Fatal("tools body not laid out")
+	}
+	if ids := win.ResolveID("settings-ai-temp"); len(ids) != 0 {
+		t.Fatal("general body should be gone after switching tabs")
+	}
+	if err := win.TestClick(gui.ScopeID("settings-ai-tabs", "tab", aiTabGeneral)); err != nil {
+		t.Fatal(err)
+	}
+	if st.AITab != aiTabGeneral {
+		t.Fatalf("AITab = %q, want %q", st.AITab, aiTabGeneral)
+	}
+
 	if err := win.TestClick("settings-ai-provider-add"); err != nil {
 		t.Fatal(err)
 	}
@@ -91,5 +116,37 @@ func TestAIGeneralBodyLayoutAndAddProvider(t *testing.T) {
 		t.Fatal("expected save button on expanded new provider row")
 	} else if _, ok := root.FindByID(ids[0]); !ok {
 		t.Fatal("expanded provider save button not laid out")
+	}
+}
+
+// assertAITabsOnOneRow checks the panel switches sections with a TabBar:
+// every tab sits on the bar's row, left to right, above the body.
+func assertAITabsOnOneRow(t *testing.T, win *gui.Window, root *gui.Layout) {
+	t.Helper()
+	barIDs := win.ResolveID("settings-ai-tabs")
+	if len(barIDs) == 0 {
+		t.Fatal("missing AI tab bar")
+	}
+	bar, ok := root.FindByID(barIDs[0])
+	if !ok {
+		t.Fatalf("AI tab bar %s not laid out", barIDs[0])
+	}
+	prevX := bar.Shape.X - 1
+	for _, tab := range []string{aiTabGeneral, aiTabTools, aiTabMCP, aiTabMCPServer, aiTabSkills} {
+		ids := win.ResolveID(gui.ScopeID("settings-ai-tabs", "tab", tab))
+		if len(ids) == 0 {
+			t.Fatalf("missing tab %s", tab)
+		}
+		ly, ok := root.FindByID(ids[0])
+		if !ok {
+			t.Fatalf("tab %s not laid out", tab)
+		}
+		if ly.Shape.Y != bar.Shape.Y {
+			t.Fatalf("tab %s Y=%.1f, want bar row Y=%.1f", tab, ly.Shape.Y, bar.Shape.Y)
+		}
+		if ly.Shape.X <= prevX {
+			t.Fatalf("tab %s X=%.1f should follow previous X=%.1f", tab, ly.Shape.X, prevX)
+		}
+		prevX = ly.Shape.X
 	}
 }

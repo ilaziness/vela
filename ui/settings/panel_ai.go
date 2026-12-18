@@ -19,12 +19,12 @@ import (
 )
 
 func panelAI(d *Deps, st *State) gui.View {
-	tabs := []gui.SegmentOption{
-		{Label: i18n.T("settings.ai.tab_general"), Value: aiTabGeneral},
-		{Label: i18n.T("settings.ai.tab_tools"), Value: aiTabTools},
-		{Label: i18n.T("settings.ai.open_mcp"), Value: aiTabMCP},
-		{Label: i18n.T("settings.ai.tab_mcp_server"), Value: aiTabMCPServer},
-		{Label: i18n.T("settings.ai.open_skills"), Value: aiTabSkills},
+	tabs := []gui.TabBarItem{
+		{ID: aiTabGeneral, Label: i18n.T("settings.ai.tab_general")},
+		{ID: aiTabTools, Label: i18n.T("settings.ai.tab_tools")},
+		{ID: aiTabMCP, Label: i18n.T("settings.ai.open_mcp")},
+		{ID: aiTabMCPServer, Label: i18n.T("settings.ai.tab_mcp_server")},
+		{ID: aiTabSkills, Label: i18n.T("settings.ai.open_skills")},
 	}
 	var body gui.View
 	switch st.AITab {
@@ -40,19 +40,18 @@ func panelAI(d *Deps, st *State) gui.View {
 		body = aiGeneralBody(d, st)
 	}
 	return panelColumn(i18n.T("settings.ai.title"), []gui.View{
-		gui.SegmentedControl(gui.SegmentedControlCfg{
-			ID:      "settings-ai-tabs",
-			Value:   st.AITab,
-			Options: tabs,
-			Sizing:  gui.FitFit,
-			OnSelect: func(v string, ctx gui.EventCtx) {
+		gui.TabBar(gui.TabBarCfg{
+			ID:       "settings-ai-tabs",
+			Selected: st.AITab,
+			Items:    tabs,
+			OnSelect: func(id string, ctx gui.EventCtx) {
 				ctx.Consume()
 				s := gui.State[State](ctx.Window)
-				s.AITab = v
-				if v == aiTabMCP || v == aiTabSkills {
+				s.AITab = id
+				if id == aiTabMCP || id == aiTabSkills {
 					refreshLists(s, d)
 				}
-				if v == aiTabMCPServer && d.Agent != nil {
+				if id == aiTabMCPServer && d.Agent != nil {
 					s.MCPStatus = d.Agent.MCPServerStatus()
 				}
 			},
