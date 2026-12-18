@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/go-gui-org/go-gui/gui"
 	"go.uber.org/zap"
@@ -19,11 +18,8 @@ import (
 	"github.com/ilaziness/vela/internal/termio"
 	"github.com/ilaziness/vela/internal/transfer"
 	"github.com/ilaziness/vela/ui/errtext"
+	"github.com/ilaziness/vela/ui/layout"
 )
-
-// sftpFadeDuration is the close-surface opacity tween so exclusivity
-// A→B is not a hard unmount cut. Cover/collapse layout is unchanged.
-const sftpFadeDuration = 200 * time.Millisecond
 
 // SFTPPanelID is the go-gui focus/effective ID of the SFTP panel
 // root. OpenSFTP moves keyboard focus here: without it go-gui's
@@ -249,16 +245,15 @@ func (c *Controller) openSFTPNow(w *gui.Window, tab *Tab) {
 	s := st.SFTP[sessID]
 	if s == nil {
 		s = newSFTPState(tab.OwnerKey, c.initialLocalDir())
+		// A fresh panel starts transparent: the surface is created on
+		// this open, so it has to fade in instead of popping. A reopened
+		// panel keeps whatever the close fade left and fades from there.
+		s.Fade = 0
 		st.SFTP[sessID] = s
 	}
 	closeToolPanels(tab)
 	tab.SFTPOpen = true
 	w.AnimationRemove(sftpFadeAnimID(sessID))
-	if s.Fade <= 0 {
-		// Fresh mount (or fully faded out): start from transparent so
-		// the surface fades in instead of popping.
-		s.Fade = 0
-	}
 	c.fadeInSFTP(w, sessID)
 	c.placeSFTPFocus(w, st, sessID)
 	ownerKey := s.OwnerKey
@@ -280,8 +275,8 @@ func (c *Controller) fadeInSFTP(w *gui.Window, sessID string) {
 		AnimID:   sftpFadeAnimID(sessID),
 		From:     from,
 		To:       1,
-		Duration: sftpFadeDuration,
-		Easing:   gui.EaseOutCubic,
+		Duration: layout.FadeDuration,
+		Easing:   layout.FadeEasing,
 		OnValue: func(v float32, win *gui.Window) {
 			if ss := gui.State[State](win).SFTP[sessID]; ss != nil {
 				ss.Fade = v
@@ -338,8 +333,8 @@ func (c *Controller) startSFTPFadeOut(w *gui.Window, st *State, sessID string) {
 		AnimID:   sftpFadeAnimID(sessID),
 		From:     from,
 		To:       0,
-		Duration: sftpFadeDuration,
-		Easing:   gui.EaseOutCubic,
+		Duration: layout.FadeDuration,
+		Easing:   layout.FadeEasing,
 		OnValue: func(v float32, win *gui.Window) {
 			st := gui.State[State](win)
 			if ss := st.SFTP[sessID]; ss != nil {

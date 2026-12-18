@@ -18,7 +18,9 @@ import (
 	"github.com/ilaziness/vela/ui/layout"
 )
 
-func panelAI(d *Deps, st *State) gui.View {
+const aiTabFadeAnimID = "settings-ai-tab-fade"
+
+func panelAI(w *gui.Window, d *Deps, st *State) gui.View {
 	tabs := []gui.TabBarItem{
 		{ID: aiTabGeneral, Label: i18n.T("settings.ai.tab_general")},
 		{ID: aiTabTools, Label: i18n.T("settings.ai.tab_tools")},
@@ -39,6 +41,9 @@ func panelAI(d *Deps, st *State) gui.View {
 	default:
 		body = aiGeneralBody(d, st)
 	}
+	// Only the section body fades; the tab bar stays put so the selection
+	// does not flicker while the content arrives.
+	body = layout.Fade(layout.FadeAlpha(w, aiTabFadeAnimID, st.AITabFade), gui.FillFit, body)
 	return panelColumn(i18n.T("settings.ai.title"), []gui.View{
 		gui.TabBar(gui.TabBarCfg{
 			ID:       "settings-ai-tabs",
@@ -47,7 +52,10 @@ func panelAI(d *Deps, st *State) gui.View {
 			OnSelect: func(id string, ctx gui.EventCtx) {
 				ctx.Consume()
 				s := gui.State[State](ctx.Window)
-				s.AITab = id
+				if s.AITab != id {
+					layout.FadeIn(ctx.Window, aiTabFadeAnimID, &s.AITabFade)
+					s.AITab = id
+				}
 				if id == aiTabMCP || id == aiTabSkills {
 					refreshLists(s, d)
 				}

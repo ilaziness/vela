@@ -115,7 +115,7 @@ func measureKeybindTable(t *testing.T, winW int, sample []keybind.Info) keybindT
 		t.Fatalf("body cells=%d, want 3", len(cols))
 	}
 
-	reset := mustFindKeybind(t, win, root, "settings-kb-reset-terminal.find")
+	reset := mustFind(t, win, root, "settings-kb-reset-terminal.find")
 	textBias := float32(0)
 	if actionCell != nil && actionCell.Shape != nil {
 		textBias = textVerticalBias(actionCell)
@@ -165,7 +165,8 @@ func deepestText(ly *gui.Layout) *gui.Layout {
 	return nil
 }
 
-func mustFindKeybind(t *testing.T, win *gui.Window, root *gui.Layout, leaf string) *gui.Layout {
+// mustFind resolves a leaf and returns its laid-out entry.
+func mustFind(t *testing.T, win *gui.Window, root *gui.Layout, leaf string) *gui.Layout {
 	t.Helper()
 	ids := win.ResolveID(leaf)
 	if len(ids) == 0 {

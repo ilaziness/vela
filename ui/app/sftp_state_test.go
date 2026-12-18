@@ -8,6 +8,7 @@ import (
 
 	"github.com/ilaziness/vela/internal/localfs"
 	"github.com/ilaziness/vela/internal/sftp"
+	"github.com/ilaziness/vela/internal/termio"
 	"github.com/ilaziness/vela/internal/transfer"
 	"github.com/ilaziness/vela/ui/protocol"
 	sshui "github.com/ilaziness/vela/ui/protocol/ssh"
@@ -204,6 +205,36 @@ func TestSFTPCoversStage(t *testing.T) {
 	tab.SFTPOpen = false
 	if SFTPCoversStage(st, tab) {
 		t.Fatal("closed SFTP should not cover the stage")
+	}
+}
+
+// TestOpenSFTPFadesInOnFirstOpen guards the first-open fade: a freshly
+// created panel must start transparent and run the tween. The state's
+// constructor default is opaque, which made the first open pop in.
+func TestOpenSFTPFadesInOnFirstOpen(t *testing.T) {
+	st := &State{
+		ActiveTab: "t1",
+		Tabs: []Tab{{
+			ID: "t1", Kind: TabSession, SessID: "s1",
+			Status: TabStatusConnected, Protocol: termio.ProtocolSSH,
+		}},
+		SFTP: map[string]*SFTPState{},
+	}
+	w := newTestWindow(t, st)
+	c := &Controller{logger: zap.NewNop()}
+	c.SetWindow(w)
+
+	c.OpenSFTP(w, "t1")
+
+	s := st.SFTP["s1"]
+	if s == nil {
+		t.Fatal("sftp state not created")
+	}
+	if s.Fade != 0 {
+		t.Fatalf("first open fade=%.2f, want 0 so the surface fades in", s.Fade)
+	}
+	if !w.HasAnimation(SFTPFadeAnimID("s1")) {
+		t.Fatal("first open should start the fade tween")
 	}
 }
 

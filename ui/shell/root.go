@@ -9,6 +9,7 @@ import (
 	"github.com/ilaziness/vela/ui/app"
 	chromeui "github.com/ilaziness/vela/ui/chrome"
 	dockerui "github.com/ilaziness/vela/ui/docker"
+	"github.com/ilaziness/vela/ui/layout"
 	"github.com/ilaziness/vela/ui/session"
 	sftpui "github.com/ilaziness/vela/ui/sftp"
 	transferui "github.com/ilaziness/vela/ui/transfer"
@@ -144,7 +145,7 @@ func mainPane(w *gui.Window, ctrl *app.Controller, st *app.State) gui.View {
 //
 // go-gui opacity is per shape, not inherited by children, so the fade
 // is pushed down the generated subtree from AmendLayout (see
-// fadeSubtree) — setting it on this wrapper alone paints nothing.
+// layout.FadeSubtree) — setting it on this wrapper alone paints nothing.
 func sftpSurface(w *gui.Window, ctrl *app.Controller, st *app.State, tab *app.Tab) gui.View {
 	fade := float32(1)
 	collapsed := false
@@ -166,10 +167,7 @@ func sftpSurface(w *gui.Window, ctrl *app.Controller, st *app.State, tab *app.Ta
 		Sizing:  gui.FillFill,
 		Content: []gui.View{sftpui.View(w, ctrl, tab)},
 		AmendLayout: func(ctx gui.EventCtx) {
-			if fade >= 0.999 {
-				return
-			}
-			fadeSubtree(ctx.Layout, fade)
+			layout.FadeSubtree(ctx.Layout, fade)
 		},
 	})
 	if collapsed {
@@ -193,19 +191,6 @@ func sftpSurface(w *gui.Window, ctrl *app.Controller, st *app.State, tab *app.Ta
 		}
 	}
 	return gui.Column(cfg)
-}
-
-// fadeSubtree multiplies the opacity of layout and everything below it.
-// Fades are read once per frame, so the walk is cheap and leaves no
-// state behind: the next generation rebuilds at full opacity.
-func fadeSubtree(layout *gui.Layout, alpha float32) {
-	if layout == nil || layout.Shape == nil || alpha >= 0.999 {
-		return
-	}
-	layout.Shape.Opacity *= alpha
-	for i := range layout.Children {
-		fadeSubtree(&layout.Children[i], alpha)
-	}
 }
 
 // pinnedPanelContent wraps a dock's content at its design width so a

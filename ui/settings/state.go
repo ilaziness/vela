@@ -76,6 +76,11 @@ type State struct {
 
 	UpdateChecking bool
 
+	// NavFade / AITabFade hold the content-area opacity while its switch
+	// fade runs; at rest the area paints opaque (layout.FadeAlpha).
+	NavFade   float32
+	AITabFade float32
+
 	// Frameless is the decoration mode captured at window creation;
 	// BarClicks feeds the title strip's double-click maximize.
 	Frameless bool

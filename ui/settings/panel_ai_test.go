@@ -45,7 +45,7 @@ func TestAIGeneralBodyLayoutAndAddProvider(t *testing.T) {
 		State:  st,
 		OnInit: func(w *gui.Window) {
 			w.SetView(func(win *gui.Window) gui.View {
-				return panelAI(deps, gui.State[State](win))
+				return panelAI(win, deps, gui.State[State](win))
 			})
 		},
 	})

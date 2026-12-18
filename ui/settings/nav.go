@@ -20,6 +20,8 @@ var navItems = []struct{ id, key string }{
 	{navAbout, "settings.nav.about"},
 }
 
+const navFadeAnimID = "settings-nav-fade"
+
 // Root is the settings shell: left nav + right panel.
 func Root(w *gui.Window, d *Deps) gui.View {
 	st := gui.State[State](w)
@@ -35,7 +37,7 @@ func Root(w *gui.Window, d *Deps) gui.View {
 	case navSync:
 		body = panelSync(w, d, st)
 	case navAI:
-		body = panelAI(d, st)
+		body = panelAI(w, d, st)
 	case navKeys:
 		body = panelKeys(w, d, st)
 	case navKnownHosts:
@@ -47,6 +49,8 @@ func Root(w *gui.Window, d *Deps) gui.View {
 	default:
 		body = panelGeneral(d, st)
 	}
+	// The selected item's content fades in instead of cutting in place.
+	body = layout.Fade(layout.FadeAlpha(w, navFadeAnimID, st.NavFade), gui.FillFill, body)
 
 	navBtns := make([]gui.View, 0, len(navItems))
 	for _, it := range navItems {
@@ -66,7 +70,10 @@ func Root(w *gui.Window, d *Deps) gui.View {
 			OnClick: func(ctx gui.EventCtx) {
 				ctx.Consume()
 				s := gui.State[State](ctx.Window)
-				s.ActiveNav = id
+				if s.ActiveNav != id {
+					layout.FadeIn(ctx.Window, navFadeAnimID, &s.NavFade)
+					s.ActiveNav = id
+				}
 				if id == navKeys || id == navKnownHosts || id == navKeybindings || id == navAI {
 					refreshLists(s, d)
 				}
