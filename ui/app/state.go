@@ -220,9 +220,12 @@ type State struct {
 	// previous frame, so the first one is not enough to confirm the
 	// position when a longer chat replaces a shorter one.
 	AgentScrollPushed bool
-	// AgentExpanded tracks open ExpandPanel sections (reasoning, tool IO)
-	// keyed by "reasoning-<msgID>-<blockIdx>" / "tool-<callID>-in|out".
+	// AgentExpanded tracks open ExpandPanel sections outside the message
+	// bubbles (the plan dock), keyed by section name.
 	AgentExpanded map[string]bool
+	// AgentCards holds the collapsible cards inside message bubbles, keyed
+	// by "reasoning-<msgID>-<blockIdx>" / "tool-<callID>-out".
+	AgentCards map[string]*AgentCard
 
 	// SFTP holds per-session SFTP panel state, keyed by session id.
 	// Entries are created lazily when a panel opens and survive tab
@@ -257,6 +260,16 @@ type State struct {
 	defaultsOK bool
 }
 
+// AgentCard is one collapsible card inside a message bubble: the open
+// state it is heading for, the eased progress of its height tween, and the
+// body height measured on the last frame. One value per card keeps the
+// three in step.
+type AgentCard struct {
+	Open     bool
+	Progress float32
+	Height   float32
+}
+
 // EnsureDefaults seeds first-run state.
 func (s *State) EnsureDefaults(newDraft func() protocol.Draft) {
 	if !s.defaultsOK {
@@ -272,6 +285,9 @@ func (s *State) EnsureDefaults(newDraft func() protocol.Draft) {
 	}
 	if s.AgentExpanded == nil {
 		s.AgentExpanded = make(map[string]bool)
+	}
+	if s.AgentCards == nil {
+		s.AgentCards = make(map[string]*AgentCard)
 	}
 	if s.ConnectTreeExpanded == nil {
 		s.ConnectTreeExpanded = make(map[string]bool)

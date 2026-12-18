@@ -589,7 +589,6 @@ func blockView(w *gui.Window, ctrl *app.Controller, st *app.State, chat *model.C
 	switch b.Kind {
 	case model.BlockReasoning:
 		key := fmt.Sprintf("reasoning-%s-%d", m.ID, idx)
-		open := st.AgentExpanded[key]
 		label := i18n.T("ai.chat.thinking")
 		if idx < len(m.Blocks)-1 || m.Status != model.MsgRunning {
 			label = i18n.T("ai.chat.thought")
@@ -606,22 +605,12 @@ func blockView(w *gui.Window, ctrl *app.Controller, st *app.State, chat *model.C
 				}),
 			},
 		}))
-		return gui.ExpandPanel(gui.ExpandPanelCfg{
-			ID:      "agent-" + key,
-			Head:    head,
-			Open:    open,
-			Sizing:  gui.FillFit,
-			Padding: bubbleCardPadding(),
-			Content: gui.Text(gui.TextCfg{Text: b.Text, TextStyle: th.TextStyleSecondary, Mode: gui.TextModeWrap, Sizing: gui.FillFit}),
-			OnToggle: func(ctx gui.EventCtx) {
-				ctx.Consume()
-				s := gui.State[app.State](ctx.Window)
-				if s.AgentExpanded == nil {
-					s.AgentExpanded = map[string]bool{}
-				}
-				s.AgentExpanded[key] = !open
-			},
-		})
+		return bubbleExpandPanel(w, st, key, head, gui.Text(gui.TextCfg{
+			Text:      b.Text,
+			TextStyle: th.TextStyleSecondary,
+			Mode:      gui.TextModeWrap,
+			Sizing:    gui.FillFit,
+		}))
 	case model.BlockTool:
 		if b.Tool != nil && b.Tool.Name == planToolName && b.Tool.Status != model.ToolAwaiting {
 			// The plan dock above the composer already renders this tool's
@@ -635,7 +624,7 @@ func blockView(w *gui.Window, ctrl *app.Controller, st *app.State, chat *model.C
 				return approvalCard(w, ctrl, ap)
 			}
 		}
-		return toolCard(st, b.Tool)
+		return toolCard(w, st, b.Tool)
 	default:
 		if strings.TrimSpace(b.Text) == "" {
 			return nil
@@ -654,7 +643,7 @@ func blockView(w *gui.Window, ctrl *app.Controller, st *app.State, chat *model.C
 }
 
 // toolCard renders one tool invocation: name, status, args, output.
-func toolCard(st *app.State, t *model.ToolCall) gui.View {
+func toolCard(w *gui.Window, st *app.State, t *model.ToolCall) gui.View {
 	th := gui.CurrentTheme()
 	if t == nil {
 		return nil
@@ -686,7 +675,6 @@ func toolCard(st *app.State, t *model.ToolCall) gui.View {
 	}
 	if out := rawText(t.Output); out != "" {
 		key := "tool-" + t.ID + "-out"
-		open := st.AgentExpanded[key]
 		outHead := gui.Row(layout.Flush(gui.ContainerCfg{
 			Sizing:  gui.FillFit,
 			VAlign:  gui.VAlignMiddle,
@@ -695,29 +683,14 @@ func toolCard(st *app.State, t *model.ToolCall) gui.View {
 				gui.Text(gui.TextCfg{Text: i18n.T("ai.chat.tool_output"), TextStyle: th.TextStyleSecondary, Sizing: gui.FillFit}),
 			},
 		}))
-		// The code block is built only while open: the tree is built every
-		// frame either way, and tokenizing the output is this card's
-		// expensive part.
-		outView := gui.Column(layout.Flush(gui.ContainerCfg{Sizing: gui.FillFit}))
-		if open {
-			outView = shellOutput(out)
+		// The code block is built only while the card shows it: the tree is
+		// built every frame either way, and tokenizing the output is this
+		// card's expensive part.
+		var outBody gui.View
+		if cardOpen(w, st, key) {
+			outBody = shellOutput(out)
 		}
-		content = append(content, gui.ExpandPanel(gui.ExpandPanelCfg{
-			ID:      "agent-" + key,
-			Head:    outHead,
-			Open:    open,
-			Sizing:  gui.FillFit,
-			Padding: bubbleCardPadding(),
-			Content: outView,
-			OnToggle: func(ctx gui.EventCtx) {
-				ctx.Consume()
-				s := gui.State[app.State](ctx.Window)
-				if s.AgentExpanded == nil {
-					s.AgentExpanded = map[string]bool{}
-				}
-				s.AgentExpanded[key] = !open
-			},
-		}))
+		content = append(content, bubbleExpandPanel(w, st, key, outHead, outBody))
 	}
 
 	return gui.Column(layout.Flush(gui.ContainerCfg{
