@@ -483,9 +483,7 @@ func (c *Controller) refreshLocal(w *gui.Window, sessID, dir string) {
 	if s == nil {
 		return
 	}
-	if dir == "" {
-		dir = s.LocalDir
-	}
+	dir = localListDir(s.LocalDir, dir)
 	s.LocalSeq++
 	seq := s.LocalSeq
 	s.LocalNav = dir
@@ -519,6 +517,23 @@ func (c *Controller) refreshLocal(w *gui.Window, sessID, dir string) {
 			}
 		})
 	}()
+}
+
+// localListDir resolves the directory a local refresh will list. An empty
+// pane dir means home, matching localfs.List's own fallback; resolving it
+// here keeps the LocalNav marker non-empty while that listing runs, so
+// the pane still shows its loading overlay.
+func localListDir(paneDir, dir string) string {
+	if dir == "" {
+		dir = paneDir
+	}
+	if dir != "" {
+		return dir
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		return home
+	}
+	return ""
 }
 
 // navigateRemote moves the remote pane to dir.
@@ -707,6 +722,41 @@ func (c *Controller) refreshRemoteAfterEdit(sessID string) {
 	})
 }
 
+// beginPaneBusy claims one pane's busy overlay for label. When the pane
+// already has an operation in flight it reports false and leaves that
+// operation's label alone, so overlapping operations cannot clear each
+// other's overlay. UI thread only.
+func (c *Controller) beginPaneBusy(w *gui.Window, sessID string, remote bool, label string) bool {
+	s := gui.State[State](w).SFTP[sessID]
+	if s == nil {
+		return false
+	}
+	cur := &s.LocalBusy
+	if remote {
+		cur = &s.RemoteBusy
+	}
+	if *cur != "" {
+		c.toast(gui.ToastInfo, "", i18n.T("sftp.please_wait"))
+		return false
+	}
+	*cur = label
+	return true
+}
+
+// clearPaneBusy releases the pane's busy overlay set by beginPaneBusy.
+// UI thread only.
+func (c *Controller) clearPaneBusy(w *gui.Window, sessID string, remote bool) {
+	s := gui.State[State](w).SFTP[sessID]
+	if s == nil {
+		return
+	}
+	if remote {
+		s.RemoteBusy = ""
+		return
+	}
+	s.LocalBusy = ""
+}
+
 // --- transfers ---
 
 // transfersBusy reports whether a pane navigation is in flight.
@@ -761,9 +811,13 @@ func (c *Controller) SFTPUploadLocalPaths(w *gui.Window, sessID string, localPat
 	if remoteDir == "" {
 		remoteDir = "/"
 	}
+	if !c.beginPaneBusy(w, sessID, true, i18n.T("sftp.busy_check")) {
+		return
+	}
 	go func() {
 		conflicts, err := mgr.UploadConflicts(sessID, remoteDir, localPaths)
 		w.QueueCommand(func(w *gui.Window) {
+			c.clearPaneBusy(w, sessID, true)
 			st := gui.State[State](w)
 			s := st.SFTP[sessID]
 			if s == nil {
@@ -861,9 +915,13 @@ func (c *Controller) downloadRemotePathsTo(w *gui.Window, sessID string, remoteP
 		c.toast(gui.ToastInfo, "", i18n.T("sftp.please_wait"))
 		return
 	}
+	if !c.beginPaneBusy(w, sessID, false, i18n.T("sftp.busy_check")) {
+		return
+	}
 	go func() {
 		conflicts, err := mgr.DownloadConflicts(sessID, localDir, remotePaths)
 		w.QueueCommand(func(w *gui.Window) {
+			c.clearPaneBusy(w, sessID, false)
 			st := gui.State[State](w)
 			s := st.SFTP[sessID]
 			if s == nil {
@@ -974,9 +1032,13 @@ func (c *Controller) SFTPDeleteRemote(w *gui.Window, sessID string, remotePaths 
 		DefaultButton: gui.DialogButtonNo,
 		OnOkYes: func(w *gui.Window) {
 			paths := append([]string(nil), remotePaths...)
+			if !c.beginPaneBusy(w, sessID, true, i18n.T("sftp.busy_delete")) {
+				return
+			}
 			go func() {
 				err := mgr.DeleteFiles(sessID, paths)
 				w.QueueCommand(func(w *gui.Window) {
+					c.clearPaneBusy(w, sessID, true)
 					if err != nil {
 						c.toast(gui.ToastError, "", errtext.Text(err))
 					}

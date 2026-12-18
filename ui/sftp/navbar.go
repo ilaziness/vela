@@ -40,6 +40,7 @@ func paneView(w *gui.Window, ctrl *app.Controller, tab *app.Tab, s *app.SFTPStat
 		list = localFileList(w, ctrl, tab, s)
 	}
 
+	list = paneListLayers(remote, list, paneBusyLabel(s, remote))
 	content := []gui.View{nav, head, list}
 	// Dual-pane mode needs an equalizing floor so local/remote stay
 	// lockstep. Collapsed mode sits beside the terminal: a huge floor

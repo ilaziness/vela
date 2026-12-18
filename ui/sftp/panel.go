@@ -34,9 +34,9 @@ func View(w *gui.Window, ctrl *app.Controller, tab *app.Tab) gui.View {
 	var body gui.View
 	switch {
 	case s == nil:
-		body = gui.Label(i18n.T("common.loading"), th.TextStyleSecondary)
+		body = panelLoadingView()
 	case s.Status == app.SFTPLoading && len(s.RemoteEntries) == 0 && len(s.LocalEntries) == 0:
-		body = gui.Label(i18n.T("common.loading"), th.TextStyleSecondary)
+		body = panelLoadingView()
 	case s.Status == app.SFTPError && len(s.RemoteEntries) == 0:
 		body = gui.Column(gui.ContainerCfg{
 			Sizing:  gui.FillFill,
@@ -96,6 +96,94 @@ func swallowUnhandled(ctx gui.EventCtx) {
 	if !ctx.Handled() {
 		ctx.Consume()
 	}
+}
+
+const (
+	// busyScrimOpacity dims the pane content behind a loading overlay.
+	busyScrimOpacity float32 = 0.6
+	// loadingSpinnerSize is the spinner size shared by the first-load
+	// panel and the per-pane overlay.
+	loadingSpinnerSize float32 = 28
+)
+
+// loadingContent centers a spinner and label: the shared body of the
+// first-load panel and the per-pane busy overlay.
+func loadingContent(id, label string, th gui.Theme) []gui.View {
+	return []gui.View{
+		gui.SvgSpinner(gui.SvgSpinnerCfg{
+			ID:     id + "-spin",
+			Kind:   gui.SvgSpinner90Ring,
+			Width:  loadingSpinnerSize,
+			Height: loadingSpinnerSize,
+		}),
+		gui.Text(gui.TextCfg{Text: label, TextStyle: th.TextStyleSecondary, Sizing: gui.FitFit}),
+	}
+}
+
+// panelLoadingView is the whole-panel spinner shown until the first
+// listings land.
+func panelLoadingView() gui.View {
+	th := gui.CurrentTheme()
+	return gui.Column(layout.Flush(gui.ContainerCfg{
+		ID:      "sftp-panel-loading",
+		Sizing:  gui.FillFill,
+		VAlign:  gui.VAlignMiddle,
+		HAlign:  gui.HAlignCenter,
+		Spacing: gui.SpacingSmall,
+		Content: loadingContent("sftp-panel-loading", i18n.T("common.loading"), th),
+	}))
+}
+
+// paneBusyOverlay dims a pane while its listing or an operation is in
+// flight and swallows pointer events, so stale rows cannot be acted on
+// mid-load.
+func paneBusyOverlay(id, label string) gui.View {
+	th := gui.CurrentTheme()
+	return gui.Column(layout.Flush(gui.ContainerCfg{
+		ID:          id,
+		Sizing:      gui.FillFill,
+		VAlign:      gui.VAlignMiddle,
+		HAlign:      gui.HAlignCenter,
+		Spacing:     gui.SpacingSmall,
+		Color:       th.ColorPanel.WithOpacity(busyScrimOpacity),
+		OnAnyClick:  swallowUnhandled,
+		OnMouseDown: swallowUnhandled,
+		OnMouseUp:   swallowUnhandled,
+		OnMouseMove: swallowUnhandled,
+		Content:     loadingContent(id, label, th),
+	}))
+}
+
+// paneBusyLabel picks the pane's overlay text: an explicit operation
+// label wins over the listing one, "" means idle.
+func paneBusyLabel(s *app.SFTPState, remote bool) string {
+	busy, nav := s.LocalBusy, s.LocalNav
+	if remote {
+		busy, nav = s.RemoteBusy, s.RemoteNav
+	}
+	if busy != "" {
+		return busy
+	}
+	if nav != "" {
+		return i18n.T("common.loading")
+	}
+	return ""
+}
+
+// paneListLayers stacks a pane's file list under its busy overlay. The
+// Stack is unconditional so the list's effective ID, and the scroll
+// offset keyed by it, keeps the same ancestry in both states.
+func paneListLayers(remote bool, list gui.View, label string) gui.View {
+	id := paneID(remote) + "-list"
+	layers := []gui.View{list}
+	if label != "" {
+		layers = append(layers, paneBusyOverlay(id+"-busy", label))
+	}
+	return gui.Stack(layout.Flush(gui.ContainerCfg{
+		ID:      id + "-stack",
+		Sizing:  gui.FillFill,
+		Content: layers,
+	}))
 }
 
 // panelKey closes the panel on Escape when no dialog is open.

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"testing"
 
 	"github.com/go-gui-org/go-gui/gui"
@@ -298,5 +299,56 @@ func TestOnTerminalCwdGating(t *testing.T) {
 	c.OnTerminalCwd("s1", "/new")
 	if s := st.SFTP["s1"]; s.RemoteDir != "/old" {
 		t.Fatalf("cwd followed while panel closed: %q", s.RemoteDir)
+	}
+}
+
+// TestLocalListDirMarksHomeListing guards the local pane's loading marker:
+// an empty pane dir still lists home, so the resolved target must not be
+// empty or the pane shows no loading overlay during that listing.
+func TestLocalListDirMarksHomeListing(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Skipf("no home dir: %v", err)
+	}
+	if got := localListDir("", ""); got != home {
+		t.Fatalf("localListDir(empty, empty) = %q, want home %q", got, home)
+	}
+	if got := localListDir("/home/u", ""); got != "/home/u" {
+		t.Fatalf("localListDir should keep the pane dir, got %q", got)
+	}
+	if got := localListDir("/home/u", "/tmp"); got != "/tmp" {
+		t.Fatalf("localListDir should honor an explicit dir, got %q", got)
+	}
+}
+
+// TestBeginPaneBusyRejectsOverlap guards the single-flight pane overlay: a
+// second operation on a busy pane is refused, so its completion cannot
+// clear the first operation's label, and panes stay independent.
+func TestBeginPaneBusyRejectsOverlap(t *testing.T) {
+	st := &State{SFTP: map[string]*SFTPState{
+		"s1": {RemoteSelected: map[string]bool{}, LocalSelected: map[string]bool{}},
+	}}
+	w := newTestWindow(t, st)
+	c := &Controller{logger: zap.NewNop()}
+	c.SetWindow(w)
+
+	if !c.beginPaneBusy(w, "s1", true, "delete") {
+		t.Fatal("first claim should succeed")
+	}
+	if c.beginPaneBusy(w, "s1", true, "check") {
+		t.Fatal("second claim on a busy pane should be refused")
+	}
+	if got := st.SFTP["s1"].RemoteBusy; got != "delete" {
+		t.Fatalf("RemoteBusy = %q, want the first operation's label", got)
+	}
+	if !c.beginPaneBusy(w, "s1", false, "download") {
+		t.Fatal("local pane claim should be independent of the remote pane")
+	}
+	c.clearPaneBusy(w, "s1", true)
+	if st.SFTP["s1"].RemoteBusy != "" {
+		t.Fatal("remote pane should be idle after clear")
+	}
+	if st.SFTP["s1"].LocalBusy != "download" {
+		t.Fatal("clearing one pane must not touch the other")
 	}
 }

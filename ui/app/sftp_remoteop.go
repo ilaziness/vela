@@ -61,9 +61,13 @@ func (c *Controller) SFTPPasteRemote(w *gui.Window, sessID string) {
 	if op == clipCut {
 		label = i18n.T("sftp.busy_move")
 	}
+	if !c.beginPaneBusy(w, sessID, true, label) {
+		return
+	}
 	go func() {
 		conflicts, err := mgr.RemotePasteConflicts(sessID, destDir, paths)
 		w.QueueCommand(func(w *gui.Window) {
+			c.clearPaneBusy(w, sessID, true)
 			if err != nil {
 				c.logger.Warn("sftp paste conflict check failed",
 					zap.String("session", sessID), zap.Error(err))

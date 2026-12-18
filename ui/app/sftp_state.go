@@ -52,6 +52,7 @@ type SFTPState struct {
 	LocalSelected   map[string]bool // keyed by entry Path
 	LocalNav        string          // dir currently being listed (blocks transfers)
 	LocalSeq        int             // bumps on each refresh to drop stale replies
+	LocalBusy       string          // in-flight local pane operation label
 
 	// Remote pane.
 	RemoteDir        string
@@ -60,6 +61,7 @@ type SFTPState struct {
 	RemoteSelected   map[string]bool // keyed by entry Name
 	RemoteNav        string
 	RemoteSeq        int
+	RemoteBusy       string // in-flight remote pane operation label
 	// RemoteReady flips once the first remote listing lands; cwd
 	// follow is suppressed until then.
 	RemoteReady bool

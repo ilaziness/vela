@@ -50,9 +50,13 @@ func (c *Controller) doRenameRemote(w *gui.Window, sessID, remotePath, newName s
 		return
 	}
 	newPath := remoteJoin(s.RemoteDir, newName)
+	if !c.beginPaneBusy(w, sessID, true, i18n.T("sftp.busy_rename")) {
+		return
+	}
 	go func() {
 		err := mgr.RenameFile(sessID, remotePath, newPath)
 		w.QueueCommand(func(w *gui.Window) {
+			c.clearPaneBusy(w, sessID, true)
 			if err != nil {
 				c.toast(gui.ToastError, "", errtext.Text(err))
 			}
@@ -98,6 +102,9 @@ func (c *Controller) doCreateRemote(w *gui.Window, sessID string, isDir bool, na
 		return
 	}
 	target := remoteJoin(s.RemoteDir, name)
+	if !c.beginPaneBusy(w, sessID, true, i18n.T("sftp.busy_create")) {
+		return
+	}
 	go func() {
 		var err error
 		if isDir {
@@ -106,6 +113,7 @@ func (c *Controller) doCreateRemote(w *gui.Window, sessID string, isDir bool, na
 			err = mgr.CreateFile(sessID, target)
 		}
 		w.QueueCommand(func(w *gui.Window) {
+			c.clearPaneBusy(w, sessID, true)
 			if err != nil {
 				c.toast(gui.ToastError, "", errtext.Text(err))
 			}
@@ -148,9 +156,13 @@ func (c *Controller) doChmodRemote(w *gui.Window, sessID, remotePath, input stri
 		c.toast(gui.ToastError, "", i18n.T("sftp.invalid_chmod"))
 		return
 	}
+	if !c.beginPaneBusy(w, sessID, true, i18n.T("sftp.busy_chmod")) {
+		return
+	}
 	go func() {
 		err := mgr.Chmod(sessID, remotePath, bits)
 		w.QueueCommand(func(w *gui.Window) {
+			c.clearPaneBusy(w, sessID, true)
 			if err != nil {
 				c.toast(gui.ToastError, "", errtext.Text(err))
 			}
@@ -278,9 +290,13 @@ func (c *Controller) doChownRemote(w *gui.Window, sessID, remotePath, uidStr, gi
 		c.toast(gui.ToastError, "", i18n.T("sftp.invalid_uid_gid"))
 		return
 	}
+	if !c.beginPaneBusy(w, sessID, true, i18n.T("sftp.busy_chown")) {
+		return
+	}
 	go func() {
 		err := mgr.Chown(sessID, remotePath, uid, gid)
 		w.QueueCommand(func(w *gui.Window) {
+			c.clearPaneBusy(w, sessID, true)
 			if err != nil {
 				c.toast(gui.ToastError, "", errtext.Text(err))
 			}
