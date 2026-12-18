@@ -14,6 +14,12 @@ type State struct {
 	RunGen   uint64
 	Lang     string
 
+	// ContentFade is the panel's opacity while it fades in, and
+	// ContentKey is the tool it last showed. A difference restarts the
+	// fade.
+	ContentFade float32
+	ContentKey  string
+
 	// Frameless is the decoration mode captured at window creation;
 	// BarClicks feeds the title strip's double-click maximize.
 	Frameless bool

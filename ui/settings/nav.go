@@ -28,6 +28,12 @@ func Root(w *gui.Window, d *Deps) gui.View {
 	st.ensureLoaded(d)
 	th := gui.CurrentTheme()
 
+	// The selected item's content fades in instead of cutting in place.
+	// Triggering on the state difference keeps one convention with the
+	// shell and toolbox: the click only writes the selection. It runs
+	// before the panel is built so a panel's own fade can yield to it.
+	layout.FadeOnChange(w, navFadeAnimID, st.ActiveNav, &st.NavKey, &st.NavFade)
+
 	var body gui.View
 	switch st.ActiveNav {
 	case navTerminal:
@@ -49,7 +55,6 @@ func Root(w *gui.Window, d *Deps) gui.View {
 	default:
 		body = panelGeneral(d, st)
 	}
-	// The selected item's content fades in instead of cutting in place.
 	body = layout.Fade(layout.FadeAlpha(w, navFadeAnimID, st.NavFade), gui.FillFill, body)
 
 	navBtns := make([]gui.View, 0, len(navItems))
@@ -70,10 +75,7 @@ func Root(w *gui.Window, d *Deps) gui.View {
 			OnClick: func(ctx gui.EventCtx) {
 				ctx.Consume()
 				s := gui.State[State](ctx.Window)
-				if s.ActiveNav != id {
-					layout.FadeIn(ctx.Window, navFadeAnimID, &s.NavFade)
-					s.ActiveNav = id
-				}
+				s.ActiveNav = id
 				if id == navKeys || id == navKnownHosts || id == navKeybindings || id == navAI {
 					refreshLists(s, d)
 				}

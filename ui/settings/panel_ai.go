@@ -42,7 +42,10 @@ func panelAI(w *gui.Window, d *Deps, st *State) gui.View {
 		body = aiGeneralBody(d, st)
 	}
 	// Only the section body fades; the tab bar stays put so the selection
-	// does not flicker while the content arrives.
+	// does not flicker while the content arrives. It yields while the
+	// outer nav fade runs: nested fades would multiply and darken the
+	// panel against the rest of the settings body.
+	layout.FadeUnder(w, navFadeAnimID, aiTabFadeAnimID, st.AITab, &st.AITabKey, &st.AITabFade)
 	body = layout.Fade(layout.FadeAlpha(w, aiTabFadeAnimID, st.AITabFade), gui.FillFit, body)
 	return panelColumn(i18n.T("settings.ai.title"), []gui.View{
 		gui.TabBar(gui.TabBarCfg{
@@ -52,10 +55,7 @@ func panelAI(w *gui.Window, d *Deps, st *State) gui.View {
 			OnSelect: func(id string, ctx gui.EventCtx) {
 				ctx.Consume()
 				s := gui.State[State](ctx.Window)
-				if s.AITab != id {
-					layout.FadeIn(ctx.Window, aiTabFadeAnimID, &s.AITabFade)
-					s.AITab = id
-				}
+				s.AITab = id
 				if id == aiTabMCP || id == aiTabSkills {
 					refreshLists(s, d)
 				}

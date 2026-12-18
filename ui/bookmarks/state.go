@@ -47,6 +47,14 @@ type State struct {
 	Dirty     bool
 	Lang      string
 
+	// EditorFade is the right pane's opacity while the pane fades in,
+	// and EditorKey is the selection it last showed. TabFade / TabKey do
+	// the same for the category tab body.
+	EditorFade float32
+	EditorKey  string
+	TabFade    float32
+	TabKey     string
+
 	// Frameless is the decoration mode captured at window creation;
 	// BarClicks feeds the title strip's double-click maximize.
 	Frameless bool

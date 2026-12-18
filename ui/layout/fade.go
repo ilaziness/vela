@@ -17,10 +17,10 @@ const FadeDuration = 320 * time.Millisecond
 // quicker than the duration says.
 func FadeEasing(t float32) float32 { return gui.EaseInOutCubic(t) }
 
-// FadeIn restarts animID as a 0→1 opacity tween that writes into alpha.
-// Content mounted on the same click therefore fades in instead of
-// popping; a fade still running is replaced rather than stacked.
-func FadeIn(w *gui.Window, animID string, alpha *float32) {
+// fadeIn restarts animID as a 0→1 opacity tween that writes into alpha.
+// Areas go through FadeOnChange instead of calling this directly; a fade
+// still running is replaced rather than stacked.
+func fadeIn(w *gui.Window, animID string, alpha *float32) {
 	w.AnimationRemove(animID)
 	*alpha = 0
 	w.AnimationAdd(&gui.TweenAnimation{
@@ -35,13 +35,46 @@ func FadeIn(w *gui.Window, animID string, alpha *float32) {
 
 // FadeAlpha is the opacity a fade-managed area paints at: the tween value
 // while its animation runs, full otherwise. It is the read-side
-// counterpart of FadeIn, so a fade area needs no seeded resting value and
-// a hand-built state (tests) still paints opaque.
+// counterpart of FadeOnChange, so a fade area needs no seeded resting
+// value and a hand-built state (tests) still paints opaque.
 func FadeAlpha(w *gui.Window, animID string, alpha float32) float32 {
 	if w.HasAnimation(animID) {
 		return alpha
 	}
 	return 1
+}
+
+// FadeOnChange restarts animID when key differs from what the area last
+// painted, so a region fades in whenever what it displays changes —
+// first mount included. Call it at the top of the view build, then paint
+// through Fade(FadeAlpha(...)).
+func FadeOnChange(w *gui.Window, animID, key string, seen *string, alpha *float32) {
+	if *seen == key {
+		return
+	}
+	*seen = key
+	fadeIn(w, animID, alpha)
+}
+
+// FadeUnder is FadeOnChange for an area inside another fading area.
+// FadeUnder is FadeOnChange for an area inside another fading area.
+// Nested fades multiply their opacities, so a body fades only when no
+// outer fade is running; while one is, it paints opaque and just records
+// the key, so the outer fade settles over a uniform region and the next
+// content change still fades once the outer animation is done.
+//
+// The outer area must trigger before the inner one is built in the same
+// view build (the shell-style "trigger, build, paint" order); otherwise
+// the inner fade starts on the frame the outer one is about to, and the
+// two stack. Hand-built states and tests without an outer fade fall
+// through to a normal FadeOnChange.
+func FadeUnder(w *gui.Window, outerAnimID, animID, key string, seen *string, alpha *float32) {
+	if !w.HasAnimation(outerAnimID) {
+		FadeOnChange(w, animID, key, seen, alpha)
+		return
+	}
+	w.AnimationRemove(animID)
+	*seen = key
 }
 
 // Fade wraps content painted at alpha. Sizing must match the wrapped

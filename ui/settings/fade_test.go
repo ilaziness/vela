@@ -36,6 +36,9 @@ func TestNavSwitchFadesContent(t *testing.T) {
 		},
 	})
 
+	_ = win.TestRender(nil)
+	// The first paint fades in too; settle it before measuring the switch.
+	win.TestStep(400 * time.Millisecond)
 	root := win.TestRender(nil)
 	if op := shapeOpacity(t, win, root, "settings-theme"); op < 0.999 {
 		t.Fatalf("resting content opacity=%.2f, want 1", op)
@@ -122,6 +125,9 @@ func TestAITabSwitchFadesBody(t *testing.T) {
 		},
 	})
 
+	_ = win.TestRender(nil)
+	// The first paint fades in too; settle it before measuring the switch.
+	win.TestStep(400 * time.Millisecond)
 	root := win.TestRender(nil)
 	if op := shapeOpacity(t, win, root, "settings-ai-temp"); op < 0.999 {
 		t.Fatalf("resting body opacity=%.2f, want 1", op)
@@ -160,4 +166,44 @@ func TestAITabSwitchFadesBody(t *testing.T) {
 func shapeOpacity(t *testing.T, win *gui.Window, root *gui.Layout, leaf string) float32 {
 	t.Helper()
 	return mustFind(t, win, root, leaf).Shape.Opacity
+}
+
+// TestAIBodyYieldsToNavFade guards the nested-fade rule: while the outer
+// settings body fade runs, the AI tab body must not start its own fade,
+// because the two opacities would multiply and darken the panel.
+func TestAIBodyYieldsToNavFade(t *testing.T) {
+	i18n.SetLanguage("en")
+	deps := fadeTestDeps(t)
+	st := &State{loaded: true, ActiveNav: navAI, AITab: aiTabGeneral, AITabKey: aiTabGeneral}
+	win := gui.NewTestWindow(t, gui.WindowCfg{
+		Width:  720,
+		Height: 680,
+		State:  st,
+		OnInit: func(w *gui.Window) {
+			w.SetView(func(win *gui.Window) gui.View {
+				return panelAI(win, deps, gui.State[State](win))
+			})
+		},
+	})
+	_ = win.TestRender(nil)
+
+	// Simulate the settings nav fade still running.
+	win.AnimationAdd(&gui.TweenAnimation{
+		AnimID:   navFadeAnimID,
+		From:     0,
+		To:       1,
+		Duration: time.Second,
+		OnValue:  func(v float32, _ *gui.Window) { st.NavFade = v },
+	})
+	win.TestStep(0)
+	if err := win.TestClick(gui.ScopeID("settings-ai-tabs", "tab", aiTabTools)); err != nil {
+		t.Fatal(err)
+	}
+	if win.HasAnimation(aiTabFadeAnimID) {
+		t.Fatal("AI body stacked its fade on the running nav fade")
+	}
+	root := win.TestRender(nil)
+	if op := shapeOpacity(t, win, root, "settings-ai-search"); op < 0.999 {
+		t.Fatalf("AI body opacity=%.2f, want 1 while the nav fade runs", op)
+	}
 }

@@ -12,11 +12,32 @@ import (
 	"github.com/ilaziness/vela/ui/layout"
 )
 
+const (
+	editorFadeAnimID    = "bm-editor-fade"
+	editorTabFadeAnimID = "bm-editor-tab-fade"
+)
+
+// editorSelectionKey identifies what the right pane shows; an empty key
+// means the "nothing selected" placeholder. A change restarts the pane
+// fade, so switching to another bookmark/group transitions instead of
+// cutting to the new draft.
+func editorSelectionKey(st *State) string {
+	if !st.Editing {
+		return ""
+	}
+	return st.SelKind + ":" + st.SelID
+}
+
 func editor(w *gui.Window, d *Deps) gui.View {
 	st := gui.State[State](w)
 	th := gui.CurrentTheme()
+	// Another bookmark/group picked: the whole pane fades in rather than
+	// cutting to the new draft. Asking for the same node again is a no-op.
+	selectionKey := editorSelectionKey(st)
+	layout.FadeOnChange(w, editorFadeAnimID, selectionKey, &st.EditorKey, &st.EditorFade)
+	fadeAlpha := layout.FadeAlpha(w, editorFadeAnimID, st.EditorFade)
 	if !st.Editing {
-		return gui.Column(layout.Flush(gui.ContainerCfg{
+		return layout.Fade(fadeAlpha, gui.FillFill, gui.Column(layout.Flush(gui.ContainerCfg{
 			Sizing:  gui.FillFill,
 			HAlign:  gui.HAlignCenter,
 			VAlign:  gui.VAlignMiddle,
@@ -26,7 +47,7 @@ func editor(w *gui.Window, d *Deps) gui.View {
 				gui.Text(gui.TextCfg{Text: i18n.T("bookmark.select_to_edit"), TextStyle: th.TextStyleTitle}),
 				gui.Label(i18n.T("bookmark.select_to_edit_hint"), th.TextStyleSecondary),
 			},
-		}))
+		})))
 	}
 
 	isSerial := st.Draft.Protocol == "serial"
@@ -57,6 +78,13 @@ func editor(w *gui.Window, d *Deps) gui.View {
 	default:
 		body = tabBasicBody(st)
 	}
+	// Only the category body fades when the tab changes; the tab bar
+	// stays put so the selection does not flicker while content arrives.
+	// While the whole pane fades (a selection change resets the tab to
+	// basic in the same frame) the body paints opaque: nested fades
+	// multiply and would read darker than the rest of the pane.
+	layout.FadeUnder(w, editorFadeAnimID, editorTabFadeAnimID, active, &st.TabKey, &st.TabFade)
+	body = layout.Fade(layout.FadeAlpha(w, editorTabFadeAnimID, st.TabFade), gui.FillFit, body)
 
 	footer := actionsRight(
 		gui.Button(gui.ButtonCfg{
@@ -77,7 +105,7 @@ func editor(w *gui.Window, d *Deps) gui.View {
 		}),
 	)
 
-	return gui.Column(layout.Flush(gui.ContainerCfg{
+	return layout.Fade(fadeAlpha, gui.FillFill, gui.Column(layout.Flush(gui.ContainerCfg{
 		Sizing:  gui.FillFill,
 		Color:   th.ColorBackground,
 		Padding: gui.NewPadding(16, 20, 16, 20),
@@ -99,7 +127,7 @@ func editor(w *gui.Window, d *Deps) gui.View {
 			})),
 			footer,
 		},
-	}))
+	})))
 }
 
 func tabBasicBody(st *State) gui.View {

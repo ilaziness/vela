@@ -122,6 +122,7 @@ func mainPane(w *gui.Window, ctrl *app.Controller, st *app.State) gui.View {
 	}
 
 	tabs := session.TabBar(w, ctrl)
+	body = tabContentFade(w, st, tab, body)
 	// Framed: the agent is a sibling of the whole stage so its header
 	// lines up with the tab bar. Frameless: the tab bar is the caption
 	// strip and stays full-width; the agent Sidebar only shares the body.
@@ -137,6 +138,37 @@ func mainPane(w *gui.Window, ctrl *app.Controller, st *app.State) gui.View {
 		Color:   th.ColorBackground,
 		Content: []gui.View{tabs, body},
 	})))
+}
+
+// tabContentFadeAnimID is the single fade animation of the main pane's
+// content. The pane is replaced in place, so one ID is enough and a
+// fade still running is restarted rather than stacked.
+const tabContentFadeAnimID = "shell-tab-content-fade"
+
+// tabContentFade fades the active tab's content in whenever the region
+// starts showing something else, so it never pops in fully drawn. The
+// key covers the tab and what it renders: a connect form turning into
+// its terminal keeps the same tab, and only the kind changes. Detection
+// is state difference, not a click handler, so every switch path (chip,
+// close, keyboard, connect) triggers it. The tab bar itself stays
+// opaque; only the pane below it fades.
+func tabContentFade(w *gui.Window, st *app.State, tab *app.Tab, body gui.View) gui.View {
+	layout.FadeOnChange(w, tabContentFadeAnimID, tabContentKey(tab), &st.TabContentKey, &st.TabContentFade)
+	return layout.Fade(layout.FadeAlpha(w, tabContentFadeAnimID, st.TabContentFade), gui.FillFill, body)
+}
+
+// tabContentKey names what the main pane currently shows: the tab plus
+// whether it renders a terminal or its connection form. Pane switches
+// inside one tab keep the same key, so they do not replay the fade.
+func tabContentKey(tab *app.Tab) string {
+	switch {
+	case tab == nil:
+		return ""
+	case tab.Kind == app.TabSession:
+		return "session:" + tab.ID
+	default:
+		return "form:" + tab.ID
+	}
 }
 
 // sftpSurface wraps the SFTP view with close/open opacity so A→B

@@ -78,8 +78,12 @@ type State struct {
 
 	// NavFade / AITabFade hold the content-area opacity while its switch
 	// fade runs; at rest the area paints opaque (layout.FadeAlpha).
+	// NavKey / AITabKey record what each area last showed, so the fade
+	// restarts on the state difference rather than in click handlers.
 	NavFade   float32
+	NavKey    string
 	AITabFade float32
+	AITabKey  string
 
 	// Frameless is the decoration mode captured at window creation;
 	// BarClicks feeds the title strip's double-click maximize.

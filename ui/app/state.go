@@ -148,10 +148,15 @@ type DragPane struct {
 
 // State is the per-window gui.State root (immediate-mode data only).
 type State struct {
-	ActiveNav      string
-	SideVisible    bool
-	Tabs           []Tab
-	ActiveTab      string
+	ActiveNav   string
+	SideVisible bool
+	Tabs        []Tab
+	ActiveTab   string
+	// TabContentFade is the active tab's content opacity while the
+	// region fades in, and TabContentKey is what that region last showed
+	// (tab + terminal/form). A difference restarts the fade.
+	TabContentFade float32
+	TabContentKey  string
 	Busy           bool
 	SearchQuery    string
 	BookmarkGroups []*bookmark.Group

@@ -8,6 +8,10 @@ import (
 	"github.com/ilaziness/vela/ui/layout"
 )
 
+// toolsContentFadeAnimID is the single fade animation of the toolbox
+// panel. The panel is replaced in place, so one ID is enough.
+const toolsContentFadeAnimID = "tools-content-fade"
+
 // Root is the toolbox shell: left tool list + right panel.
 func Root(w *gui.Window, d *Deps) gui.View {
 	st := gui.State[State](w)
@@ -101,6 +105,11 @@ func Root(w *gui.Window, d *Deps) gui.View {
 	default:
 		body = panelJSONYAML(d, st)
 	}
+	// The selected tool's panel fades in when the left menu changes the
+	// content, so the region never pops in fully drawn. Detection is the
+	// state difference, so every path that writes ActiveID gets it.
+	layout.FadeOnChange(w, toolsContentFadeAnimID, st.ActiveID, &st.ContentKey, &st.ContentFade)
+	body = layout.Fade(layout.FadeAlpha(w, toolsContentFadeAnimID, st.ContentFade), gui.FillFill, body)
 
 	root := gui.Row(layout.Flush(gui.ContainerCfg{
 		Sizing:  gui.FillFill,
