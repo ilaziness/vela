@@ -175,6 +175,39 @@ func sftpFadeAnimID(sessID string) string {
 // a live fade from a resting surface without duplicating the key.
 func SFTPFadeAnimID(sessID string) string { return sftpFadeAnimID(sessID) }
 
+// SFTPCollapsedPanelWidth is the remote-only panel width. It matches the
+// remote pane of the dual-pane layout exactly, so collapsing the local
+// pane leaves the remote pane the width it already had instead of
+// widening it into the space the local pane and transfer column gave
+// up. overhead is the dual-pane chrome the remote pane does not span
+// (the transfer column and both 1px dividers); the panel adds no padding
+// of its own in either layout, so the pane width is the panel width.
+func SFTPCollapsedPanelWidth(stageWidth, overhead float32) float32 {
+	if stageWidth <= 0 {
+		return 0
+	}
+	w := (stageWidth - overhead) / 2
+	if w < 0 {
+		return 0
+	}
+	return w
+}
+
+// NoteSFTPStageWidth records the stage width the SFTP panel is laid out
+// in. Collapsed mode derives its fixed pane width from it, so the value
+// must come from the laid-out frame rather than from a window query
+// (chrome and docked sidebars shrink the stage below the window width).
+func NoteSFTPStageWidth(w *gui.Window, width float32) {
+	if width <= 0 {
+		return
+	}
+	st := gui.State[State](w)
+	if st.SFTPStageWidth == width {
+		return
+	}
+	st.SFTPStageWidth = width
+}
+
 // OpenSFTP shows the panel for the tab's session. Opening SFTP closes
 // other right tool panels (mutual exclusivity). When a tool panel is
 // already showing, the switch is sequenced like a tool A→B switch: the

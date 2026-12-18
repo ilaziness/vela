@@ -11,6 +11,19 @@ import (
 	"github.com/ilaziness/vela/ui/layout"
 )
 
+// collapseOverhead is the width the dual-pane layout spends on chrome
+// the remote pane does not span: the transfer column and the two 1px
+// dividers. Collapsed mode keeps the remote pane at its dual-pane
+// width, so this is what the stage loses twice over. The panel adds no
+// padding of its own — both layouts span the stage edge to edge, so
+// toggling the local pane never changes the surface the panes sit on.
+const collapseOverhead float32 = transferColWidth + 2
+
+// CollapseOverhead reports the dual-pane chrome width that the collapsed
+// panel leaves out, so the shell can size the collapsed panel to the
+// remote pane's dual-pane width.
+func CollapseOverhead() float32 { return collapseOverhead }
+
 // View builds the full-panel overlay. It must be placed as the top
 // layer of a gui.Stack covering only the terminal stage.
 func View(w *gui.Window, ctrl *app.Controller, tab *app.Tab) gui.View {
@@ -49,14 +62,19 @@ func View(w *gui.Window, ctrl *app.Controller, tab *app.Tab) gui.View {
 		body = panesRow(w, ctrl, tab, s)
 	}
 
+	// The panel spans the stage edge to edge in both layouts: no inner
+	// padding, and the pane surface color so no darker frame shows
+	// around the panes. Padding only in dual-pane made the surface
+	// inset when expanded but flush when collapsed, which read as a
+	// jump on toggle.
 	return gui.Column(layout.Flush(gui.ContainerCfg{
 		// Focusable so OpenSFTP can park keyboard focus here (Escape
 		// closes the panel); app.SFTPPanelID is the contract.
 		ID:           app.SFTPPanelID,
 		Focusable:    true,
 		Sizing:       gui.FillFill,
-		Color:        th.ColorBackground,
-		Padding:      gui.PaddingSmall,
+		Color:        th.ColorPanel,
+		Padding:      gui.PaddingNone,
 		Clip:         true,
 		ClipContents: true,
 		OnAnyClick:   swallowUnhandled,

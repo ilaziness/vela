@@ -224,6 +224,11 @@ type State struct {
 	// switches; they are dropped when the session dies.
 	SFTP map[string]*SFTPState
 
+	// SFTPStageWidth is the terminal stage's width from the last frame.
+	// The collapsed remote pane keeps the dual-pane remote width, which
+	// is derived from the stage, so the shell reports it every frame.
+	SFTPStageWidth float32
+
 	// Frameless and BarClicks are window chrome captured at creation:
 	// WindowCfg.Decorations is fixed when the window is made, so
 	// Frameless reflects the config the window was built with, not

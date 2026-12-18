@@ -132,3 +132,63 @@ func TestCollapsedLocalHidesLocalAndTransfer(t *testing.T) {
 		t.Fatalf("remote pane too narrow: %.1f", remote.Shape.Width)
 	}
 }
+
+// TestPanelFlushInBothLayouts checks the panel spans its container edge
+// to edge in dual-pane and collapsed mode alike: no inner padding, the
+// pane surface color, and no gap between the remote pane and the panel's
+// right edge. Padding only in dual-pane made the surface inset when
+// expanded but flush when collapsed, which read as a jump on toggle.
+func TestPanelFlushInBothLayouts(t *testing.T) {
+	const winW, winH = 1200, 800
+	th := gui.CurrentTheme()
+	for _, collapsed := range []bool{false, true} {
+		st := &app.State{
+			SFTP: map[string]*app.SFTPState{
+				"sess1": {
+					Status:         app.SFTPReady,
+					RemoteDir:      "/srv",
+					LocalDir:       "/home/u",
+					LocalCollapsed: collapsed,
+					RemoteSelected: map[string]bool{},
+					LocalSelected:  map[string]bool{},
+					RemoteEntries: []sftp.FileInfo{
+						{Name: "a.txt", Mode: "-rw-r--r--", Size: 10, ModTime: "2024-01-02T03:04:05Z"},
+					},
+				},
+			},
+		}
+		w := gui.NewTestWindow(t, gui.WindowCfg{Width: winW, Height: winH, State: st})
+		tab := &app.Tab{ID: "tab1", SessID: "sess1"}
+		root := w.TestRender(func(win *gui.Window) gui.View {
+			return View(win, &app.Controller{}, tab)
+		})
+		panel := findLayoutByID(root, app.SFTPPanelID)
+		if panel == nil || panel.Shape == nil {
+			t.Fatalf("collapsed=%v: missing panel layout", collapsed)
+		}
+		if panel.Shape.Padding.Left != 0 || panel.Shape.Padding.Top != 0 ||
+			panel.Shape.Padding.Right != 0 || panel.Shape.Padding.Bottom != 0 {
+			t.Fatalf("collapsed=%v panel keeps padding %v", collapsed, panel.Shape.Padding)
+		}
+		if panel.Shape.Color != th.ColorPanel {
+			t.Fatalf("collapsed=%v panel color = %v, want the pane's panel color %v",
+				collapsed, panel.Shape.Color, th.ColorPanel)
+		}
+		remote := findLayoutByID(root, "sftp-pane-remote")
+		if remote == nil || remote.Shape == nil {
+			t.Fatalf("collapsed=%v: missing remote pane", collapsed)
+		}
+		// The remote pane's right edge must reach the panel's right edge.
+		if gap := (panel.Shape.X + panel.Shape.Width) - (remote.Shape.X + remote.Shape.Width); gap > 0.5 || gap < -0.5 {
+			t.Fatalf("collapsed=%v: remote pane right edge leaves a %.1f px gap", collapsed, gap)
+		}
+		if collapsed {
+			// Collapsed is remote-only, so the panel width is the pane
+			// width; dual-pane keeps the local pane and transfer column.
+			if d := panel.Shape.Width - remote.Shape.Width; d > 0.5 || d < -0.5 {
+				t.Fatalf("collapsed panel w=%.1f should equal remote pane w=%.1f",
+					panel.Shape.Width, remote.Shape.Width)
+			}
+		}
+	}
+}

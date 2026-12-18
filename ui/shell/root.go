@@ -82,6 +82,9 @@ func mainPane(w *gui.Window, ctrl *app.Controller, st *app.State) gui.View {
 				collapsed = s.LocalCollapsed
 			}
 			if collapsed {
+				// The collapsed remote pane keeps the dual-pane remote
+				// width, so the space the local pane and transfer
+				// column gave up goes to the terminal instead.
 				stage = gui.Row(flush(gui.ContainerCfg{
 					Sizing:  gui.FillFill,
 					Content: []gui.View{stage, sftpView},
@@ -100,6 +103,19 @@ func mainPane(w *gui.Window, ctrl *app.Controller, st *app.State) gui.View {
 				toolSidebar(w, ctrl, tab),
 				vRule(),
 				session.TabRail(ctrl, tab),
+			},
+			// The collapsed SFTP pane sizes itself from the stage, the
+			// width the dual-pane layout divides in half. Reading the
+			// stage child here keeps the measurement exact and costs no
+			// extra wrapper; it must be recorded even while SFTP is
+			// closed so the first collapsed frame is already correct.
+			AmendLayout: func(ctx gui.EventCtx) {
+				if ctx.Layout == nil || len(ctx.Layout.Children) == 0 {
+					return
+				}
+				if sh := ctx.Layout.Children[0].Shape; sh != nil {
+					app.NoteSFTPStageWidth(ctx.Window, sh.Width)
+				}
 			},
 		}))
 	}
@@ -131,7 +147,9 @@ func mainPane(w *gui.Window, ctrl *app.Controller, st *app.State) gui.View {
 // fadeSubtree) — setting it on this wrapper alone paints nothing.
 func sftpSurface(w *gui.Window, ctrl *app.Controller, st *app.State, tab *app.Tab) gui.View {
 	fade := float32(1)
+	collapsed := false
 	if s := st.SFTP[tab.SessID]; s != nil {
+		collapsed = s.LocalCollapsed
 		switch {
 		case s.Fade > 0:
 			fade = s.Fade
@@ -143,7 +161,7 @@ func sftpSurface(w *gui.Window, ctrl *app.Controller, st *app.State, tab *app.Ta
 			fade = 0
 		}
 	}
-	return gui.Column(flush(gui.ContainerCfg{
+	cfg := flush(gui.ContainerCfg{
 		ID:      "sftp-surface",
 		Sizing:  gui.FillFill,
 		Content: []gui.View{sftpui.View(w, ctrl, tab)},
@@ -153,7 +171,28 @@ func sftpSurface(w *gui.Window, ctrl *app.Controller, st *app.State, tab *app.Ta
 			}
 			fadeSubtree(ctx.Layout, fade)
 		},
-	}))
+	})
+	if collapsed {
+		// Hold the remote pane at its dual-pane width: the space the
+		// local pane and transfer column gave up goes to the terminal,
+		// so toggling the local pane never resizes the remote pane.
+		pw := app.SFTPCollapsedPanelWidth(st.SFTPStageWidth, sftpui.CollapseOverhead())
+		// The recorded stage is one frame behind a window resize, so
+		// bound the width by the window: the stage is never wider than
+		// the window, and an unclamped stale value would squeeze the
+		// terminal to a sliver for that frame. At rest the clamp is
+		// inert; it only bounds the lag.
+		if winW, _ := w.WindowSize(); winW > 0 {
+			if maxW := app.SFTPCollapsedPanelWidth(float32(winW), sftpui.CollapseOverhead()); maxW > 0 && pw > maxW {
+				pw = maxW
+			}
+		}
+		if pw > 0 {
+			cfg.Sizing = gui.FixedFill
+			cfg.Width = pw
+		}
+	}
+	return gui.Column(cfg)
 }
 
 // fadeSubtree multiplies the opacity of layout and everything below it.
