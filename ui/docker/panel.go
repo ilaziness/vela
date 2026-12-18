@@ -36,17 +36,17 @@ func DockerPanel(w *gui.Window, ctrl *app.Controller, tab *app.Tab) gui.View {
 		Content: headerContent(th, ctrl, tab, snap),
 	}))
 
-	sections := gui.SegmentedControl(gui.SegmentedControlCfg{
-		ID:     "docker-section-" + tab.ID,
-		Value:  string(snap.Section),
-		Sizing: gui.FillFit,
-		Options: []gui.SegmentOption{
-			{Label: i18n.T("docker.section.containers"), Value: string(docker.SectionContainers)},
-			{Label: i18n.T("docker.section.images"), Value: string(docker.SectionImages)},
+	sections := gui.TabBar(gui.TabBarCfg{
+		ID:       "docker-section-" + tab.ID,
+		Selected: string(snap.Section),
+		Sizing:   gui.FillFit,
+		Items: []gui.TabBarItem{
+			{ID: string(docker.SectionContainers), Label: i18n.T("docker.section.containers")},
+			{ID: string(docker.SectionImages), Label: i18n.T("docker.section.images")},
 		},
-		OnSelect: func(v string, ctx gui.EventCtx) {
+		OnSelect: func(id string, ctx gui.EventCtx) {
 			ctx.Consume()
-			ctrl.SetDockerSection(ctx.Window, sessID, docker.PanelSection(v))
+			ctrl.SetDockerSection(ctx.Window, sessID, docker.PanelSection(id))
 		},
 	})
 
@@ -176,18 +176,22 @@ func containersBody(w *gui.Window, ctrl *app.Controller, tab *app.Tab, snap app.
 	sessID := tab.SessID
 	// FitFit keeps 全部/运行中/其他 at content width so the control does
 	// not stretch into the tool rail (FillFit was overflowing).
-	filters := gui.SegmentedControl(gui.SegmentedControlCfg{
-		ID:     "docker-filter-" + tab.ID,
-		Value:  string(snap.Filter),
-		Sizing: gui.FitFit,
-		Options: []gui.SegmentOption{
-			{Label: i18n.T("docker.filter.all"), Value: string(docker.FilterAll)},
-			{Label: i18n.T("docker.filter.running"), Value: string(docker.FilterRunning)},
-			{Label: i18n.T("docker.filter.other"), Value: string(docker.FilterOther)},
+	filters := gui.TabBar(gui.TabBarCfg{
+		ID:       "docker-filter-" + tab.ID,
+		Variant:  gui.TabBoxed,
+		Selected: string(snap.Filter),
+		Sizing:   gui.FitFit,
+		// Compact chips: the theme's tab padding is too tall for this
+		// narrow sidebar.
+		PaddingTab: gui.PadVH(2, 6),
+		Items: []gui.TabBarItem{
+			{ID: string(docker.FilterAll), Label: i18n.T("docker.filter.all")},
+			{ID: string(docker.FilterRunning), Label: i18n.T("docker.filter.running")},
+			{ID: string(docker.FilterOther), Label: i18n.T("docker.filter.other")},
 		},
-		OnSelect: func(v string, ctx gui.EventCtx) {
+		OnSelect: func(id string, ctx gui.EventCtx) {
 			ctx.Consume()
-			ctrl.SetDockerFilter(ctx.Window, sessID, docker.ContainerFilter(v))
+			ctrl.SetDockerFilter(ctx.Window, sessID, docker.ContainerFilter(id))
 		},
 	})
 

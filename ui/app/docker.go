@@ -26,13 +26,13 @@ const (
 
 // DockerSnap is the per-session UI state for the container panel.
 type DockerSnap struct {
-	Runtime   docker.Runtime
-	Available []docker.Runtime // probed CLIs; length >1 shows a switcher
-	Probed    bool
-	Section   docker.PanelSection
-	Filter    docker.ContainerFilter
-	Query     string
-	PullRef   string
+	Runtime    docker.Runtime
+	Available  []docker.Runtime // probed CLIs; length >1 shows a switcher
+	Probed     bool
+	Section    docker.PanelSection
+	Filter     docker.ContainerFilter
+	Query      string
+	PullRef    string
 	Containers []docker.Container
 	Images     []docker.Image
 	ExpandedID string

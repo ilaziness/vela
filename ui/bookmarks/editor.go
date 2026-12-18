@@ -30,14 +30,14 @@ func editor(w *gui.Window, d *Deps) gui.View {
 	}
 
 	isSerial := st.Draft.Protocol == "serial"
-	tabOpts := []gui.SegmentOption{
-		{Label: i18n.T("bookmark.tab.basic"), Value: tabBasic},
-		{Label: i18n.T("bookmark.tab.connection"), Value: tabConnection},
+	tabItems := []gui.TabBarItem{
+		{ID: tabBasic, Label: i18n.T("bookmark.tab.basic")},
+		{ID: tabConnection, Label: i18n.T("bookmark.tab.connection")},
 	}
 	if !isSerial {
-		tabOpts = append(tabOpts,
-			gui.SegmentOption{Label: i18n.T("bookmark.tab.auth"), Value: tabAuth},
-			gui.SegmentOption{Label: i18n.T("bookmark.tab.session"), Value: tabSession},
+		tabItems = append(tabItems,
+			gui.TabBarItem{ID: tabAuth, Label: i18n.T("bookmark.tab.auth")},
+			gui.TabBarItem{ID: tabSession, Label: i18n.T("bookmark.tab.session")},
 		)
 	}
 	active := st.ActiveTab
@@ -83,14 +83,13 @@ func editor(w *gui.Window, d *Deps) gui.View {
 		Padding: gui.NewPadding(16, 20, 16, 20),
 		Spacing: gui.SpacingMedium,
 		Content: []gui.View{
-			gui.SegmentedControl(gui.SegmentedControlCfg{
-				ID:      "bm-tabs",
-				Value:   active,
-				Options: tabOpts,
-				Sizing:  gui.FitFit,
-				OnSelect: func(v string, ctx gui.EventCtx) {
+			gui.TabBar(gui.TabBarCfg{
+				ID:       "bm-tabs",
+				Selected: active,
+				Items:    tabItems,
+				OnSelect: func(id string, ctx gui.EventCtx) {
 					ctx.Consume()
-					gui.State[State](ctx.Window).ActiveTab = v
+					gui.State[State](ctx.Window).ActiveTab = id
 				},
 			}),
 			gui.Column(layout.Flush(gui.ContainerCfg{

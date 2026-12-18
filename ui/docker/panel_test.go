@@ -114,6 +114,11 @@ func TestDockerPanelContainerRowAndFilterBounds(t *testing.T) {
 	if filter.Shape.Width > panel.Shape.Width-dockerPadH {
 		t.Fatalf("filter too wide: %.1f", filter.Shape.Width)
 	}
+	// Compact boxed chips: the theme's default tab padding made the
+	// filter taller than the controls above it.
+	if filter.Shape.Height > 24 {
+		t.Fatalf("filter too tall: %.1f", filter.Shape.Height)
+	}
 }
 
 func TestDockerPanelRuntimeSwitcher(t *testing.T) {
