@@ -125,6 +125,11 @@ type Controller struct {
 
 	// idle owns main-window idle-lock timing and the window-sized overlay.
 	idle *idleLocker
+
+	// agentDockWidth/agentDockSaveTimer debounce the local-state write of
+	// the assistant sidebar width while the user drags the divider.
+	agentDockWidth     int
+	agentDockSaveTimer *time.Timer
 }
 
 // reconnectReq is how a session tab reached its session: either a
@@ -823,6 +828,8 @@ func (c *Controller) shutdown() {
 		c.idle.stopTimersLocked()
 	}
 	c.mu.Unlock()
+	// Persist a divider drag still inside its debounce window.
+	c.flushAgentDockWidth()
 	// Release prompts blocked on a dialog before their resources go away.
 	if c.shutdownCh != nil {
 		close(c.shutdownCh)

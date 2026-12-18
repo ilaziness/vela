@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
+	"time"
 
 	"github.com/go-gui-org/go-gui/gui"
 	"github.com/go-gui-org/go-term/term"
@@ -184,6 +186,10 @@ const AgentMinWidth float32 = 240
 // always keeps room.
 const AgentMaxDockShare float32 = 0.6
 
+// agentDockSaveDebounce delays the local-state write so a drag does not
+// become one file write per mouse event.
+const agentDockSaveDebounce = 300 * time.Millisecond
+
 // ClampAgentDockShare bounds the dock's share of the split. The floor is
 // the min width expressed as a share, so a remembered drag can never sit
 // below the minimum the layout enforces at rest — otherwise reopening
@@ -280,24 +286,83 @@ func AgentNoteStageWidth(w *gui.Window, width float32) {
 		return
 	}
 	st.AgentStageWidth = width
-	// A remembered share was clamped against the previous stage; clamp
-	// it again so a window resize cannot leave it below the minimum.
-	if st.AgentDockShare > 0 {
+	switch {
+	case st.AgentDockShare > 0:
+		// A remembered share was clamped against the previous stage; clamp
+		// it again so a window resize cannot leave it below the minimum.
 		st.AgentDockShare = ClampAgentDockShare(st.AgentDockShare, width)
+	case st.AgentDockWidth > 0:
+		// A width saved by a previous run becomes this stage's share.
+		st.AgentDockShare = ClampAgentDockShare(st.AgentDockWidth/width, width)
 	}
 }
 
-// AgentDockDragged stores a divider drag. The shell reports the
-// splitter's first-pane ratio; the dock's share is the complement.
-// Keeping this here means the shell does not own the clamp or the
-// animation bookkeeping.
-func AgentDockDragged(w *gui.Window, firstRatio float32) {
+// AgentDockDragged stores a divider drag and schedules the dock width to
+// be written to local-state.toml. The splitter reports every drag event,
+// so the write is debounced to one at the end of a drag.
+func (c *Controller) AgentDockDragged(w *gui.Window, firstRatio float32) {
+	width := agentDockDrag(w, firstRatio)
+	if width <= 0 {
+		return
+	}
+	c.mu.Lock()
+	c.agentDockWidth = width
+	if c.agentDockSaveTimer == nil {
+		c.agentDockSaveTimer = time.AfterFunc(agentDockSaveDebounce, c.saveAgentDockWidth)
+	}
+	c.mu.Unlock()
+}
+
+// agentDockDrag stores the drag and returns the dock width in whole
+// pixels (rounded down) at the current stage.
+func agentDockDrag(w *gui.Window, firstRatio float32) int {
 	// A drag overrides the slide in flight.
 	w.AnimationRemove(AgentSlideAnimID)
 	st := gui.State[State](w)
 	share := ClampAgentDockShare(1-firstRatio, st.AgentStageWidth)
 	st.AgentDockShare = share
 	st.AgentRatio = 1 - share
+	if st.AgentStageWidth <= 0 {
+		return 0
+	}
+	return int(math.Floor(float64(share * st.AgentStageWidth)))
+}
+
+// saveAgentDockWidth writes the last dragged dock width to local state.
+func (c *Controller) saveAgentDockWidth() {
+	c.mu.Lock()
+	c.agentDockSaveTimer = nil
+	c.mu.Unlock()
+	c.writeAgentDockWidth()
+}
+
+// flushAgentDockWidth writes a pending dragged width now instead of
+// waiting for the debounce, so closing right after a drag keeps it.
+// Called from shutdown.
+func (c *Controller) flushAgentDockWidth() {
+	c.mu.Lock()
+	timer := c.agentDockSaveTimer
+	c.agentDockSaveTimer = nil
+	c.mu.Unlock()
+	if timer == nil {
+		return
+	}
+	timer.Stop()
+	c.writeAgentDockWidth()
+}
+
+func (c *Controller) writeAgentDockWidth() {
+	c.mu.Lock()
+	width := c.agentDockWidth
+	store := c.store
+	logger := c.logger
+	c.mu.Unlock()
+	if store == nil || width <= 0 {
+		return
+	}
+	if err := store.SetAgentDockWidth(width); err != nil {
+		logger.Warn("persist agent dock width", zap.Error(err))
+	}
 }
 
 // AgentToggle opens or closes the assistant side panel.

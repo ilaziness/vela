@@ -215,15 +215,16 @@ func TestAgentSplitterIsDraggable(t *testing.T) {
 		Height: 700,
 		State:  st,
 	})
+	ctrl := &app.Controller{}
 	root := w.TestRender(func(win *gui.Window) gui.View {
-		return shell.Root(win, &app.Controller{}, shell.Chrome{})
+		return shell.Root(win, ctrl, shell.Chrome{})
 	})
 	if _, ok := findID(root, "agent-split"); !ok {
 		t.Fatal("agent-split missing; the assistant divider is not a Splitter")
 	}
 	// Drive the real drag entry point rather than assigning state: this
 	// is the path the splitter's OnChange uses.
-	app.AgentDockDragged(w, 0.5)
+	ctrl.AgentDockDragged(w, 0.5)
 	mid := w.TestRender(nil)
 	pane := mustShape(t, w, mid, "agent-split:pane:second")
 	split := mustShape(t, w, mid, "agent-split")

@@ -352,7 +352,7 @@ func agentDock(w *gui.Window, ctrl *app.Controller, st *app.State, first gui.Vie
 	cfg.HandleSize = gui.SomeF(4)
 	cfg.OnChange = func(r float32, _ gui.SplitterCollapsed, ctx gui.EventCtx) {
 		// The dock owns what a drag means; the shell only reports it.
-		app.AgentDockDragged(ctx.Window, r)
+		ctrl.AgentDockDragged(ctx.Window, r)
 	}
 	return agentDockStage(gui.Splitter(cfg))
 }

@@ -180,6 +180,10 @@ type State struct {
 	// dragged by the user. Kept apart from AgentRatio so a slide does
 	// not overwrite the preference. Zero means never dragged.
 	AgentDockShare float32
+	// AgentDockWidth is the dock width in pixels saved by a previous
+	// run (local-state.toml). Zero means never resized; the default
+	// width applies instead.
+	AgentDockWidth float32
 	// AgentStageWidth is the splitter's width from the last frame. The
 	// default dock width is a pixel value, so converting it to a share
 	// needs the stage it will be applied to.

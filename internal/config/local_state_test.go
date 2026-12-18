@@ -227,6 +227,36 @@ func TestAgentProviderIDPersistence(t *testing.T) {
 	}
 }
 
+func TestAgentDockWidthPersistence(t *testing.T) {
+	dir := t.TempDir()
+	store := &Store{
+		Config: &Config{General: GeneralConfig{UserDataDir: dir}},
+		logger: zap.NewNop(),
+	}
+	if got := store.AgentDockWidth(); got != 0 {
+		t.Fatalf("initial AgentDockWidth = %d, want 0", got)
+	}
+	if err := store.SetAgentDockWidth(428); err != nil {
+		t.Fatal(err)
+	}
+	reloaded := &Store{
+		Config: &Config{General: GeneralConfig{UserDataDir: dir}},
+		logger: zap.NewNop(),
+	}
+	reloaded.LoadLocalState()
+	if got := reloaded.AgentDockWidth(); got != 428 {
+		t.Fatalf("reloaded AgentDockWidth = %d, want 428", got)
+	}
+	// A non-positive width is not a real geometry and must not overwrite.
+	if err := store.SetAgentDockWidth(0); err != nil {
+		t.Fatal(err)
+	}
+	reloaded.LoadLocalState()
+	if got := reloaded.AgentDockWidth(); got != 428 {
+		t.Fatalf("zero overwrote AgentDockWidth = %d, want 428", got)
+	}
+}
+
 func TestLegacyAIConfigMigrationRemovesOldFormatKeys(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, FileName)

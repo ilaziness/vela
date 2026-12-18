@@ -232,6 +232,23 @@ func TestAgentDefaultDockIsWidthNotShare(t *testing.T) {
 	}
 }
 
+// TestAgentDockRestoresSavedWidth checks a width saved by a previous run
+// reopens the dock at that width instead of the default.
+func TestAgentDockRestoresSavedWidth(t *testing.T) {
+	i18n.SetLanguage("en")
+	st := &app.State{AgentOpen: true, AgentKeepContent: true, AgentDockWidth: 440}
+	w := gui.NewTestWindow(t, gui.WindowCfg{Width: 1000, Height: 700, State: st})
+	// First frame reports the stage width; the second resolves the saved
+	// pixel width into its share of the split.
+	_ = w.TestRender(func(win *gui.Window) gui.View {
+		return shell.Root(win, &app.Controller{}, shell.Chrome{})
+	})
+	pane := mustShape(t, w, w.TestRender(nil), "agent-split:pane:second")
+	if absDiff(pane.Width, 440) > 4 {
+		t.Fatalf("restored dock width=%.1f want 440", pane.Width)
+	}
+}
+
 // TestAgentReopenAfterNarrowDragDoesNotSnap guards the snap Spec review
 // found: a drag to the narrowest allowed share animated to ~48px and
 // then jumped to the 240px pane minimum on the frame the slide ended.
@@ -246,7 +263,7 @@ func TestAgentReopenAfterNarrowDragDoesNotSnap(t *testing.T) {
 	ctrl := &app.Controller{}
 
 	// Drag to the narrowest share the clamp allows.
-	app.AgentDockDragged(w, 0.95)
+	ctrl.AgentDockDragged(w, 0.95)
 	ctrl.AgentToggle(w) // close
 	for i := 0; i < 10; i++ {
 		w.TestStep(40 * time.Millisecond)

@@ -34,6 +34,9 @@ type LocalState struct {
 type AILocal struct {
 	AgentMode          string `toml:"agent_mode,omitempty"`
 	SelectedProviderID string `toml:"selected_provider_id,omitempty"`
+	// AgentDockWidth is the assistant sidebar width in whole pixels as
+	// last dragged by the user. Zero means never resized.
+	AgentDockWidth int `toml:"agent_dock_width,omitempty"`
 }
 
 // WindowGeometry is main-window size/maximised flag.
@@ -214,6 +217,28 @@ func (s *Store) SetAgentProviderID(id string) error {
 		return nil
 	}
 	s.local.AI.SelectedProviderID = id
+	return s.writeLocalStateLocked()
+}
+
+// AgentDockWidth returns the remembered assistant sidebar width in pixels.
+// Zero means the user never resized it.
+func (s *Store) AgentDockWidth() int {
+	s.localMu.Lock()
+	defer s.localMu.Unlock()
+	return s.local.AI.AgentDockWidth
+}
+
+// SetAgentDockWidth persists the assistant sidebar width in pixels.
+func (s *Store) SetAgentDockWidth(width int) error {
+	if width <= 0 {
+		return nil
+	}
+	s.localMu.Lock()
+	defer s.localMu.Unlock()
+	if s.local.AI.AgentDockWidth == width {
+		return nil
+	}
+	s.local.AI.AgentDockWidth = width
 	return s.writeLocalStateLocked()
 }
 

@@ -159,6 +159,7 @@ func newMainWindow(rt *app.Runtime, d *windowDeps) *gui.Window {
 			st := gui.State[app.State](w)
 			st.Frameless = frameless
 			st.AgentMode = rt.Store.AgentMode()
+			st.AgentDockWidth = float32(rt.Store.AgentDockWidth())
 			rt.Ctrl.SyncIdleLock()
 			w.OnEvent = func(e *gui.Event, w *gui.Window) {
 				if e.Type == gui.EventResized {
