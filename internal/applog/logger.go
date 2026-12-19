@@ -2,6 +2,7 @@
 package applog
 
 import (
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
@@ -18,6 +19,8 @@ import (
 var (
 	global   atomic.Pointer[zap.Logger]
 	globalMu sync.Mutex
+	// level is the process log level; third-party libraries read it via Level.
+	level = zap.NewAtomicLevelAt(zap.DebugLevel)
 )
 
 // SetDefault installs l as the process-wide logger returned by L.
@@ -45,9 +48,10 @@ func L() *zap.Logger {
 // New creates the application logger (file + console in non-release) and
 // installs it as the process-wide logger returned by L.
 func New() *zap.Logger {
-	level := zap.NewAtomicLevelAt(zap.DebugLevel)
 	if buildinfo.IsRelease() {
-		level = zap.NewAtomicLevelAt(zap.InfoLevel)
+		level.SetLevel(zap.WarnLevel)
+	} else {
+		level.SetLevel(zap.DebugLevel)
 	}
 	logger, err := newLogger("logs/vela.log", level)
 	if err != nil {
@@ -61,6 +65,21 @@ func New() *zap.Logger {
 	}
 	SetDefault(logger)
 	return logger
+}
+
+// Level returns the process logger level as a slog level, so third-party
+// libraries can log at the same verbosity.
+func Level() slog.Level {
+	switch level.Level() {
+	case zapcore.DebugLevel:
+		return slog.LevelDebug
+	case zapcore.WarnLevel:
+		return slog.LevelWarn
+	case zapcore.ErrorLevel:
+		return slog.LevelError
+	default:
+		return slog.LevelInfo
+	}
 }
 
 func newLogger(logPath string, level zap.AtomicLevel) (*zap.Logger, error) {

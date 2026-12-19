@@ -825,7 +825,7 @@ func (s *Service) Chat(req *ChatRequest) (*ChatResponse, error) {
 			return nil
 		}
 		if ev.Type != ai.EventTextDelta && ev.Type != ai.EventReasoningDelta {
-			s.logger.Info("ai stream",
+			s.logger.Debug("ai stream",
 				zap.String("sessionId", sessionID),
 				zap.String("type", ev.Type),
 				zap.String("tool", ev.ToolName),

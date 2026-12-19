@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 
 	genkitAI "github.com/firebase/genkit/go/ai"
+	genkitlogger "github.com/firebase/genkit/go/core/logger"
 	"github.com/firebase/genkit/go/genkit"
 	"github.com/firebase/genkit/go/plugins/compat_oai"
 	"github.com/firebase/genkit/go/plugins/compat_oai/openai"
@@ -16,6 +17,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/ilaziness/vela/internal/ai/tool"
+	"github.com/ilaziness/vela/internal/applog"
 )
 
 // AIEngine AI引擎
@@ -69,6 +71,8 @@ func (e *AIEngine) Init(ctx context.Context, cfg *Config) error {
 
 // InitWithProvider initializes Genkit plugins, models, and tools for the given provider.
 func (e *AIEngine) InitWithProvider(ctx context.Context, cfg *Config, p ProviderConfig) error {
+	syncGenkitLogLevel()
+
 	var ollamaPlugin *ollama.Ollama
 	var g *genkit.Genkit
 
@@ -370,4 +374,13 @@ func resolveProviderModelName(p ProviderConfig) (string, error) {
 	default:
 		return "", fmt.Errorf("unsupported provider: %s", p.Provider)
 	}
+}
+
+var genkitLogOnce sync.Once
+
+// syncGenkitLogLevel 让 Genkit 使用与应用日志相同的级别，避免库日志脱离应用配置。
+func syncGenkitLogLevel() {
+	genkitLogOnce.Do(func() {
+		genkitlogger.SetLevel(applog.Level())
+	})
 }
