@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/go-gui-org/go-gui/gui"
 	"github.com/go-gui-org/go-gui/gui/highlight"
 
 	"github.com/ilaziness/vela/internal/ai"
+	"github.com/ilaziness/vela/internal/ai/tool"
 	"github.com/ilaziness/vela/internal/i18n"
 	"github.com/ilaziness/vela/ui/agent/model"
 	"github.com/ilaziness/vela/ui/app"
@@ -134,7 +136,7 @@ func jumpToBottom(w *gui.Window) gui.View {
 
 // planToolName is the tool that carries the authoring plan snapshot. It is
 // rendered by planDock and kept out of the transcript bubbles.
-const planToolName = "upsert_plan"
+const planToolName = tool.UpsertPlan
 
 // planTask mirrors the upsert_plan payload (internal/ai/tool.PlanSnapshot).
 type planTask struct {
@@ -663,7 +665,7 @@ func toolCard(w *gui.Window, st *app.State, t *model.ToolCall) gui.View {
 		Spacing: gui.SpacingTight,
 		Content: []gui.View{
 			gui.Text(gui.TextCfg{Text: gui.IconCode, TextStyle: th.TextStyleIconSmall, Sizing: gui.FitFit}),
-			gui.Text(gui.TextCfg{Text: toolLabel(t.Name), TextStyle: th.TextStyleBody, Sizing: gui.FitFit}),
+			gui.Text(gui.TextCfg{ID: "agent-tool-name-" + t.ID, Text: toolLabel(t.Name), TextStyle: th.TextStyleBody, Sizing: gui.FitFit}),
 			gui.Text(gui.TextCfg{Text: statusText, TextStyle: statusStyle, Sizing: gui.FillFit}),
 		},
 	}))
@@ -743,11 +745,43 @@ func toolStatusText(th gui.Theme, s model.ToolStatus) (string, gui.TextStyle) {
 	}
 }
 
+// toolLabelKeys maps builtin tool names to their localized display names.
+var toolLabelKeys = map[string]string{
+	tool.UpsertPlan:         "ai.chat.tool.upsert_plan",
+	tool.RunSSHCommand:      "ai.chat.tool.run_ssh_command",
+	tool.ReadLocalFile:      "ai.chat.tool.read_local_file",
+	tool.WriteLocalFile:     "ai.chat.tool.write_local_file",
+	tool.ListLocalDirectory: "ai.chat.tool.list_local_directory",
+	tool.WebSearch:          "ai.chat.tool.web_search",
+	tool.ReadTerminal:       "ai.chat.tool.read_terminal",
+	tool.UseSkill:           "ai.chat.tool.use_skill",
+}
+
+// toolLabel renders a tool name for humans: builtins use localized names,
+// unknown tools (e.g. MCP "<server>_<tool>") fall back to a readable form.
 func toolLabel(name string) string {
+	name = strings.TrimSpace(name)
 	if name == "" {
-		return "tool"
+		return i18n.T("ai.chat.tool.generic")
 	}
-	return name
+	if key, ok := toolLabelKeys[name]; ok {
+		// A missing translation returns the key itself; fall through to the
+		// readable form instead of showing "ai.chat.tool.<name>" in the card.
+		if label := i18n.T(key); label != key {
+			return label
+		}
+	}
+	return humanizeToolName(name)
+}
+
+// humanizeToolName turns snake_case into sentence case, e.g.
+// "github_search_repositories" -> "Github search repositories".
+func humanizeToolName(name string) string {
+	r := []rune(strings.ReplaceAll(name, "_", " "))
+	if len(r) > 0 {
+		r[0] = unicode.ToUpper(r[0])
+	}
+	return string(r)
 }
 
 // toolInputSummary renders tool args compactly; run_ssh_command shows the
@@ -759,7 +793,7 @@ func toolInputSummary(t *model.ToolCall) string {
 	var m map[string]any
 	if err := json.Unmarshal(t.Input, &m); err == nil {
 		if cmd, ok := m["command"].(string); ok && cmd != "" {
-			if t.Name == "run_ssh_command" {
+			if t.Name == tool.RunSSHCommand {
 				return "$ " + cmd
 			}
 		}
@@ -884,7 +918,7 @@ func approvalButtons(w *gui.Window, ctrl *app.Controller, ap *model.Approval) []
 			},
 		}),
 	}
-	if ap.ToolName == "run_ssh_command" && ctrl.AgentTerminalAvailable(st) {
+	if ap.ToolName == tool.RunSSHCommand && ctrl.AgentTerminalAvailable(st) {
 		btns = append(btns, gui.Button(gui.ButtonCfg{
 			ID:      "agent-runterm-" + ap.ID,
 			Label:   i18n.T("ai.chat.run_in_terminal"),

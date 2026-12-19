@@ -237,3 +237,62 @@ func assertNoFocusable(t *testing.T, ly *gui.Layout, where string) {
 		assertNoFocusable(t, &ly.Children[i], where)
 	}
 }
+
+// TestToolLabel pins the user-facing tool names: builtins are localized and
+// unknown (MCP) names fall back to a readable form instead of the raw id.
+func TestToolLabel(t *testing.T) {
+	i18n.SetLanguage(i18n.LangZhCN)
+	t.Cleanup(func() { i18n.SetLanguage(i18n.LangEn) })
+
+	// Every builtin mapping resolves to real copy, not the key or the raw id.
+	for name, key := range toolLabelKeys {
+		if got := toolLabel(name); got == key || got == name {
+			t.Errorf("toolLabel(%q) = %q, want localized copy", name, got)
+		}
+	}
+	if got := toolLabel("run_ssh_command"); got != "执行 SSH 命令" {
+		t.Errorf("zh toolLabel = %q, want 执行 SSH 命令", got)
+	}
+	if got := toolLabel(""); got != "工具" {
+		t.Errorf("toolLabel(\"\") = %q, want 工具", got)
+	}
+	if got := toolLabel("github_search_repositories"); got != "Github search repositories" {
+		t.Errorf("unknown tool label = %q, want humanized name", got)
+	}
+
+	i18n.SetLanguage(i18n.LangEn)
+	if got := toolLabel("run_ssh_command"); got != "Run SSH command" {
+		t.Errorf("en toolLabel = %q, want Run SSH command", got)
+	}
+}
+
+// TestToolCardFriendlyName renders one tool card and reads back the header
+// text, so the raw tool id never reaches the transcript.
+func TestToolCardFriendlyName(t *testing.T) {
+	i18n.SetLanguage(i18n.LangZhCN)
+	t.Cleanup(func() { i18n.SetLanguage(i18n.LangEn) })
+
+	chat := model.NewChat("sess-tool-name")
+	msg := &model.Message{
+		ID:   "a1",
+		Role: model.RoleAssistant,
+		Blocks: []*model.Block{
+			{Kind: model.BlockTool, Tool: &model.ToolCall{
+				ID:     "c1",
+				Name:   "run_ssh_command",
+				Input:  json.RawMessage(`{"command":"date"}`),
+				Output: json.RawMessage(`"Fri Dec 19 10:00:00 CST 2026"`),
+				Status: model.ToolSuccess,
+			}},
+		},
+	}
+	chat.Messages = []*model.Message{msg}
+
+	win, root := renderMessageState(t, &app.State{AgentChat: chat}, msg, "agent-tool-name.png")
+	ly := mustFindByLeaf(t, win, root, "agent-tool-name-c1")
+	if ly.Shape.TC == nil || ly.Shape.TC.Text != "执行 SSH 命令" {
+		t.Fatalf("tool card name = %+v, want 执行 SSH 命令", ly.Shape.TC)
+	}
+	t.Logf("tool name x=%.1f y=%.1f w=%.1f h=%.1f", ly.Shape.X, ly.Shape.Y,
+		ly.Shape.Width, ly.Shape.Height)
+}

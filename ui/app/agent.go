@@ -14,6 +14,7 @@ import (
 
 	"github.com/ilaziness/vela/internal/agent"
 	"github.com/ilaziness/vela/internal/ai"
+	"github.com/ilaziness/vela/internal/ai/tool"
 	"github.com/ilaziness/vela/internal/i18n"
 	"github.com/ilaziness/vela/internal/termio"
 	agentmodel "github.com/ilaziness/vela/ui/agent/model"
@@ -802,7 +803,7 @@ func (c *Controller) AgentRunCommandInTerminal(approvalID string) {
 		return
 	}
 	ap := chat.Approval(approvalID)
-	if ap == nil || ap.ToolName != "run_ssh_command" {
+	if ap == nil || ap.ToolName != tool.RunSSHCommand {
 		return
 	}
 	var in struct {

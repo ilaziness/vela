@@ -8,6 +8,9 @@ const (
 	ListLocalDirectory = "list_local_directory"
 	WebSearch          = "web_search"
 	ReadTerminal       = "read_terminal"
+	// UseSkill is mounted by the Genkit skills middleware, so IsBuiltin
+	// deliberately leaves it out.
+	UseSkill = "use_skill"
 )
 
 // IsBuiltin reports whether name is a Genkit tool registered by this package.
