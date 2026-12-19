@@ -31,7 +31,7 @@ func panelAI(w *gui.Window, d *Deps, st *State) gui.View {
 	var body gui.View
 	switch st.AITab {
 	case aiTabTools:
-		body = aiToolsBody(d, st)
+		body = aiToolsBody(w, d, st)
 	case aiTabMCP:
 		body = aiMCPBody(d, st)
 	case aiTabSkills:
@@ -302,25 +302,92 @@ func aiProviderRow(d *Deps, st *State, idx int) gui.View {
 	}))
 }
 
-func aiToolsBody(d *Deps, st *State) gui.View {
+// aiToolsBody is the tools tab: one accordion card per Genkit tool group,
+// so the settings read as separate sections instead of one flat form. The
+// save button stays outside the cards and persists all tool settings.
+func aiToolsBody(w *gui.Window, d *Deps, st *State) gui.View {
+	rows := []gui.View{
+		aiToolSection(w, st, "filesystem", i18n.T("settings.ai.tools.local_files"), func() gui.View {
+			return aiToolFilesystemBody(d, st)
+		}),
+		aiToolSection(w, st, tool.WebSearch, i18n.T("settings.ai.search_title"), func() gui.View {
+			return aiToolSearchBody(st)
+		}),
+		saveBtn("settings-ai-tools-save", i18n.T("common.save"), st.Busy, func(ctx gui.EventCtx) {
+			ctx.Consume()
+			saveAI(ctx.Window, d)
+		}),
+	}
+	return toolColumn(rows)
+}
+
+// toolColumn stacks tool settings rows with the shared compact spacing.
+func toolColumn(rows []gui.View) gui.View {
+	return gui.Column(layout.Flush(gui.ContainerCfg{
+		Sizing:  gui.FillFit,
+		Spacing: gui.SpacingSmall,
+		Content: rows,
+	}))
+}
+
+// aiToolSection wraps one tool group's settings in an accordion card. The
+// header shows only the friendly group name; the panel itself supplies the
+// disclosure arrow and the hover tint.
+func aiToolSection(w *gui.Window, st *State, key, title string, body func() gui.View) gui.View {
+	th := gui.CurrentTheme()
+	animID := "settings-ai-accordion-" + key
+	return layout.Accordion(w, layout.AccordionCfg{
+		ID:     "settings-ai-tool-" + key,
+		AnimID: animID,
+		Card:   st.AIToolCards[key],
+		Head: gui.Text(gui.TextCfg{
+			Text:      title,
+			TextStyle: th.TextStyleBody.Bold(),
+			Sizing:    gui.FillFit,
+		}),
+		Body:        body,
+		Padding:     gui.PadVH(8, 10),
+		Radius:      gui.RadiusSmall,
+		BodyPadding: gui.NewPadding(0, th.PaddingSmall.Right, 6, th.PaddingSmall.Left),
+		// The header is a mouse target: keeping it focusable leaves an accent
+		// focus ring around the clicked row.
+		FocusDisabled: true,
+		OnToggle: func(ctx gui.EventCtx) {
+			ctx.Consume()
+			layout.ToggleAccordion(ctx.Window, animID, toolCard(gui.State[State](ctx.Window), key))
+		},
+	})
+}
+
+// toolCard lazily creates the accordion state of one tool panel; a missing
+// entry means the panel has never been toggled and rests collapsed.
+func toolCard(st *State, key string) *layout.AccordionCard {
+	if st.AIToolCards == nil {
+		st.AIToolCards = map[string]*layout.AccordionCard{}
+	}
+	c, ok := st.AIToolCards[key]
+	if !ok {
+		c = &layout.AccordionCard{}
+		st.AIToolCards[key] = c
+	}
+	return c
+}
+
+// aiToolFilesystemBody holds the allowlist for the local file tools
+// (read_local_file / write_local_file / list_local_directory).
+func aiToolFilesystemBody(d *Deps, st *State) gui.View {
 	c := &st.AI
 	th := gui.CurrentTheme()
-	searchOpts := []gui.SelectOption{{Label: i18n.T("settings.ai.search_none"), Value: ""}}
-	for _, p := range tool.GetAllSearchProviders() {
-		searchOpts = append(searchOpts, gui.SelectOption{Label: p.Label, Value: string(p.Name)})
-	}
-
-	dirRows := []gui.View{
-		gui.Text(gui.TextCfg{Text: i18n.T("settings.ai.filesystem_title"), TextStyle: th.TextStyleBody.Bold()}),
+	rows := []gui.View{
 		gui.Label(i18n.T("settings.ai.filesystem_help"), th.TextStyleSecondary),
 	}
 	if len(c.Filesystem.AllowedDirs) == 0 {
-		dirRows = append(dirRows, gui.Label(i18n.T("settings.ai.filesystem_empty"), th.TextStyleSecondary))
+		rows = append(rows, gui.Label(i18n.T("settings.ai.filesystem_empty"), th.TextStyleSecondary))
 	}
 	for i, dir := range c.Filesystem.AllowedDirs {
 		path := dir
 		idx := i
-		dirRows = append(dirRows, gui.Row(layout.Flush(gui.ContainerCfg{
+		rows = append(rows, gui.Row(layout.Flush(gui.ContainerCfg{
 			Sizing:  gui.FillFit,
 			Spacing: gui.SpacingSmall,
 			VAlign:  gui.VAlignMiddle,
@@ -348,7 +415,7 @@ func aiToolsBody(d *Deps, st *State) gui.View {
 			},
 		})))
 	}
-	dirRows = append(dirRows, gui.Button(gui.ButtonCfg{
+	rows = append(rows, gui.Button(gui.ButtonCfg{
 		ID:      "settings-ai-add-dir",
 		Variant: gui.ButtonSecondary,
 		Label:   i18n.T("settings.ai.filesystem_add"),
@@ -369,40 +436,39 @@ func aiToolsBody(d *Deps, st *State) gui.View {
 			})
 		},
 	}))
+	return toolColumn(rows)
+}
 
-	rows := []gui.View{
-		gui.Column(layout.Flush(gui.ContainerCfg{
-			Sizing:  gui.FillFit,
-			Spacing: gui.SpacingSmall,
-			Content: dirRows,
-		})),
-		gui.Select(gui.SelectCfg{
-			ID:       "settings-ai-search",
-			Label:    i18n.T("settings.ai.search_provider"),
-			Selected: []string{string(c.WebSearch.Provider)},
-			Options:  searchOpts,
-			Sizing:   gui.FillFit,
-			OnSelect: func(vals []string, ctx gui.EventCtx) {
-				ctx.Consume()
-				if len(vals) > 0 {
-					gui.State[State](ctx.Window).AI.WebSearch.Provider = tool.SearchProvider(vals[0])
-				}
-			},
-		}),
-		formRow("settings-ai-search-key", i18n.T("settings.ai.api_key"), c.WebSearch.APIKey,
-			secretPlaceholder(c.WebSearch.APIKey, c.WebSearch.APIKeyEncrypted, i18n.T("settings.ai.api_key")),
-			true, func(v string) {
-				c.WebSearch.APIKey = v
-			}),
-		saveBtn("settings-ai-tools-save", i18n.T("common.save"), st.Busy, func(ctx gui.EventCtx) {
-			ctx.Consume()
-			saveAI(ctx.Window, d)
-		}),
+// aiToolSearchBody holds the web_search tool settings: provider and API key.
+func aiToolSearchBody(st *State) gui.View {
+	c := &st.AI
+	searchOpts := []gui.SelectOption{{Label: i18n.T("settings.ai.search_none"), Value: ""}}
+	for _, p := range tool.GetAllSearchProviders() {
+		searchOpts = append(searchOpts, gui.SelectOption{Label: p.Label, Value: string(p.Name)})
 	}
 	return gui.Column(layout.Flush(gui.ContainerCfg{
 		Sizing:  gui.FillFit,
 		Spacing: gui.SpacingMedium,
-		Content: rows,
+		Content: []gui.View{
+			gui.Select(gui.SelectCfg{
+				ID:       "settings-ai-search",
+				Label:    i18n.T("settings.ai.search_provider"),
+				Selected: []string{string(c.WebSearch.Provider)},
+				Options:  searchOpts,
+				Sizing:   gui.FillFit,
+				OnSelect: func(vals []string, ctx gui.EventCtx) {
+					ctx.Consume()
+					if len(vals) > 0 {
+						gui.State[State](ctx.Window).AI.WebSearch.Provider = tool.SearchProvider(vals[0])
+					}
+				},
+			}),
+			formRow("settings-ai-search-key", i18n.T("settings.ai.api_key"), c.WebSearch.APIKey,
+				secretPlaceholder(c.WebSearch.APIKey, c.WebSearch.APIKeyEncrypted, i18n.T("settings.ai.api_key")),
+				true, func(v string) {
+					c.WebSearch.APIKey = v
+				}),
+		},
 	}))
 }
 

@@ -569,6 +569,7 @@
   "settings.ai.temperature": "Temperature",
   "settings.ai.temperature_help": "0 means the provider default",
   "settings.ai.title": "AI Assistant",
+  "settings.ai.tools.local_files": "Local files",
   "settings.ai.unavailable": "Unavailable",
   "settings.general.auto_check_update": "Automatically check for updates",
   "settings.general.font": "Font",

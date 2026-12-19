@@ -141,7 +141,7 @@ func TestAITabSwitchFadesBody(t *testing.T) {
 		t.Fatalf("AITab = %q, want %q", st.AITab, aiTabTools)
 	}
 	root = win.TestRender(nil)
-	if op := shapeOpacity(t, win, root, "settings-ai-search"); op > 0.01 {
+	if op := shapeOpacity(t, win, root, "settings-ai-tools-save"); op > 0.01 {
 		t.Fatalf("switched-in body opacity=%.2f, want ~0", op)
 	}
 	if op := shapeOpacity(t, win, root, "settings-ai-tabs"); op < 0.999 {
@@ -150,14 +150,14 @@ func TestAITabSwitchFadesBody(t *testing.T) {
 
 	win.TestStep(140 * time.Millisecond)
 	root = win.TestRender(nil)
-	op := shapeOpacity(t, win, root, "settings-ai-search")
+	op := shapeOpacity(t, win, root, "settings-ai-tools-save")
 	if op <= 0 || op >= 1 {
 		t.Fatalf("mid-fade body opacity=%.2f, want between 0 and 1", op)
 	}
 
 	win.TestStep(400 * time.Millisecond)
 	root = win.TestRender(nil)
-	if op := shapeOpacity(t, win, root, "settings-ai-search"); op < 0.999 {
+	if op := shapeOpacity(t, win, root, "settings-ai-tools-save"); op < 0.999 {
 		t.Fatalf("settled body opacity=%.2f, want 1", op)
 	}
 }
@@ -203,7 +203,7 @@ func TestAIBodyYieldsToNavFade(t *testing.T) {
 		t.Fatal("AI body stacked its fade on the running nav fade")
 	}
 	root := win.TestRender(nil)
-	if op := shapeOpacity(t, win, root, "settings-ai-search"); op < 0.999 {
+	if op := shapeOpacity(t, win, root, "settings-ai-tools-save"); op < 0.999 {
 		t.Fatalf("AI body opacity=%.2f, want 1 while the nav fade runs", op)
 	}
 }

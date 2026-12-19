@@ -569,6 +569,7 @@
   "settings.ai.temperature": "Temperature",
   "settings.ai.temperature_help": "0 表示使用服务商默认值",
   "settings.ai.title": "AI助手",
+  "settings.ai.tools.local_files": "本地文件工具",
   "settings.ai.unavailable": "不可用",
   "settings.general.auto_check_update": "自动检查更新",
   "settings.general.font": "字体",

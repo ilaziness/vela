@@ -8,6 +8,7 @@ import (
 	"github.com/go-gui-org/go-gui/gui/backend/soft"
 
 	"github.com/ilaziness/vela/internal/ai"
+	"github.com/ilaziness/vela/internal/ai/tool"
 	"github.com/ilaziness/vela/internal/config"
 	"github.com/ilaziness/vela/internal/i18n"
 )
@@ -82,7 +83,8 @@ func TestAIGeneralBodyLayoutAndAddProvider(t *testing.T) {
 
 	assertAITabsOnOneRow(t, win, root)
 
-	// The tab bar switches the section body: 工具 replaces 常规's fields.
+	// The tab bar switches the section body: 工具 shows two collapsed
+	// accordion cards instead of 常规's fields.
 	if err := win.TestClick(gui.ScopeID("settings-ai-tabs", "tab", aiTabTools)); err != nil {
 		t.Fatal(err)
 	}
@@ -90,14 +92,47 @@ func TestAIGeneralBodyLayoutAndAddProvider(t *testing.T) {
 		t.Fatalf("AITab = %q, want %q", st.AITab, aiTabTools)
 	}
 	root = win.TestRender(nil)
-	if ids := win.ResolveID("settings-ai-search"); len(ids) == 0 {
-		t.Fatal("expected tools body after selecting the tools tab")
-	} else if _, ok := root.FindByID(ids[0]); !ok {
-		t.Fatal("tools body not laid out")
+	var prevHeadY float32 = -1
+	for _, key := range []string{"filesystem", tool.WebSearch} {
+		ly := mustFind(t, win, root, gui.ScopeID("settings-ai-tool-"+key, "head"))
+		if ly.Shape.Y <= prevHeadY {
+			t.Fatalf("%s tool panel head Y=%.1f should be below %.1f", key, ly.Shape.Y, prevHeadY)
+		}
+		prevHeadY = ly.Shape.Y
+	}
+	if ids := win.ResolveID("settings-ai-add-dir"); len(ids) != 0 {
+		t.Fatal("tool panels start collapsed, so the filesystem body must not lay out")
+	}
+	if ids := win.ResolveID("settings-ai-search"); len(ids) != 0 {
+		t.Fatal("tool panels start collapsed, so the search body must not lay out")
 	}
 	if ids := win.ResolveID("settings-ai-temp"); len(ids) != 0 {
 		t.Fatal("general body should be gone after switching tabs")
 	}
+
+	// A header click opens its card and brings the body controls back.
+	if err := win.TestClick(gui.ScopeID("settings-ai-tool-filesystem", "head")); err != nil {
+		t.Fatal(err)
+	}
+	if card := st.AIToolCards["filesystem"]; card == nil || !card.Open {
+		t.Fatalf("filesystem panel did not open: %+v", st.AIToolCards["filesystem"])
+	}
+	root = win.TestRender(nil)
+	if ids := win.ResolveID("settings-ai-add-dir"); len(ids) == 0 {
+		t.Fatal("expected filesystem body controls after expanding the card")
+	} else if _, ok := root.FindByID(ids[0]); !ok {
+		t.Fatal("expanded filesystem body not laid out")
+	}
+	if err := win.TestClick(gui.ScopeID("settings-ai-tool-"+tool.WebSearch, "head")); err != nil {
+		t.Fatal(err)
+	}
+	_ = win.TestRender(nil)
+	for _, leaf := range []string{"settings-ai-search", "settings-ai-search-key"} {
+		if ids := win.ResolveID(leaf); len(ids) == 0 {
+			t.Fatalf("expected %s after expanding the search card", leaf)
+		}
+	}
+
 	if err := win.TestClick(gui.ScopeID("settings-ai-tabs", "tab", aiTabGeneral)); err != nil {
 		t.Fatal(err)
 	}

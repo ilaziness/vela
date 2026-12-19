@@ -6,6 +6,7 @@ import (
 	"github.com/ilaziness/vela/internal/termio"
 	agentmodel "github.com/ilaziness/vela/ui/agent/model"
 	"github.com/ilaziness/vela/ui/chrome"
+	"github.com/ilaziness/vela/ui/layout"
 	"github.com/ilaziness/vela/ui/protocol"
 )
 
@@ -267,12 +268,8 @@ type State struct {
 // AgentCard is one collapsible card inside a message bubble: the open
 // state it is heading for, the eased progress of its height tween, and the
 // body height measured on the last frame. One value per card keeps the
-// three in step.
-type AgentCard struct {
-	Open     bool
-	Progress float32
-	Height   float32
-}
+// three in step. The motion itself lives in layout.Accordion.
+type AgentCard = layout.AccordionCard
 
 // EnsureDefaults seeds first-run state.
 func (s *State) EnsureDefaults(newDraft func() protocol.Draft) {

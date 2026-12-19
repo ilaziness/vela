@@ -9,6 +9,7 @@ import (
 	"github.com/ilaziness/vela/internal/sshkey"
 	"github.com/ilaziness/vela/internal/sync"
 	"github.com/ilaziness/vela/ui/chrome"
+	"github.com/ilaziness/vela/ui/layout"
 )
 
 const (
@@ -50,6 +51,10 @@ type State struct {
 	AI          ai.Config
 	AIProviders []AIProviderDraft
 	AITab       string
+	// AIToolCards holds the accordion state of the tools-tab panels, keyed
+	// by tool group ("filesystem" / "web_search"). A missing entry is a
+	// collapsed panel that was never toggled.
+	AIToolCards map[string]*layout.AccordionCard
 
 	// SyncBackups mirrors the *saved* sync config (d.Store.Config.Sync),
 	// not the draft form above it.
