@@ -362,6 +362,10 @@ func messageView(w *gui.Window, ctrl *app.Controller, st *app.State, chat *model
 			TextStyle: style,
 			Mode:      gui.TextModeWrap,
 			Sizing:    gui.FillFit,
+			// Selectable content: drag to select, Ctrl+C to copy. FocusSkip
+			// keeps it out of the tab order.
+			Focusable: true,
+			FocusSkip: true,
 		}))
 		if row := messageAttachRow(ctrl, m); row != nil {
 			blocks = append(blocks, row)
@@ -638,6 +642,9 @@ func blockView(w *gui.Window, ctrl *app.Controller, st *app.State, chat *model.C
 			DisableExternalAPIs: true,
 			AllowRemoteImages:   false,
 			AllowLocalImages:    false,
+			// Focusable is what enables cross-block selection; the widget
+			// keeps itself out of the tab order.
+			Focusable: true,
 		})
 	}
 }
@@ -663,14 +670,17 @@ func toolCard(w *gui.Window, st *app.State, t *model.ToolCall) gui.View {
 
 	content := []gui.View{header}
 	if summary := toolInputSummary(t); summary != "" {
-		content = append(content, codeBlock(th, summary))
+		content = append(content, codeBlock(th, "agent-tool-in-"+t.ID, summary))
 	}
 	if t.ErrorText != "" {
 		content = append(content, gui.Text(gui.TextCfg{
+			ID:        "agent-tool-err-" + t.ID,
 			Text:      t.ErrorText,
 			TextStyle: th.TextStyleError,
 			Mode:      gui.TextModeWrap,
 			Sizing:    gui.FillFit,
+			Focusable: true,
+			FocusSkip: true,
 		}))
 	}
 	if out := rawText(t.Output); out != "" {
@@ -688,7 +698,7 @@ func toolCard(w *gui.Window, st *app.State, t *model.ToolCall) gui.View {
 		// card's expensive part.
 		var outBody gui.View
 		if cardOpen(w, st, key) {
-			outBody = shellOutput(out)
+			outBody = shellOutput("agent-tool-out-"+t.ID, out)
 		}
 		content = append(content, bubbleExpandPanel(w, st, key, outHead, outBody))
 	}
@@ -704,12 +714,17 @@ func toolCard(w *gui.Window, st *app.State, t *model.ToolCall) gui.View {
 	}))
 }
 
-func codeBlock(th gui.Theme, text string) gui.View {
+// codeBlock renders one plain code line. It is content, so it is
+// selectable (drag / Ctrl+C) but skipped by tab traversal.
+func codeBlock(th gui.Theme, id, text string) gui.View {
 	return gui.Text(gui.TextCfg{
+		ID:        id,
 		Text:      text,
 		TextStyle: th.TextStyleCodeSmall,
 		Mode:      gui.TextModeWrap,
 		Sizing:    gui.FillFit,
+		Focusable: true,
+		FocusSkip: true,
 	})
 }
 
@@ -821,7 +836,7 @@ func approvalCard(w *gui.Window, ctrl *app.Controller, ap *model.Approval) gui.V
 					}),
 				},
 			})),
-			codeBlock(th, rawText(ap.Input)),
+			codeBlock(th, "agent-approval-in-"+ap.ID, rawText(ap.Input)),
 			gui.Row(layout.Flush(gui.ContainerCfg{
 				Sizing:  gui.FillFit,
 				Spacing: gui.SpacingSmall,

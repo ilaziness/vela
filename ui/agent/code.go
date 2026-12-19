@@ -18,8 +18,9 @@ import (
 // document caches its parsed blocks, this view is re-tokenized every frame.
 const codeHighlightCap = 16 << 10
 
-// shellOutput renders command output as a shell fenced code block.
-func shellOutput(text string) gui.View {
+// shellOutput renders command output as a shell fenced code block. The
+// id names the block so its text can be selected and copied.
+func shellOutput(id, text string) gui.View {
 	style := gui.DefaultMarkdownStyle()
 	base := style.CodeBlockText
 	// Plain tokens fall through to the operator colour, the base a fenced
@@ -34,8 +35,11 @@ func shellOutput(text string) gui.View {
 		Clip: true,
 		Content: []gui.View{
 			gui.RTF(gui.RTFCfg{
-				RichText: gui.RichText{Runs: codeRuns("shell", text, base, style)},
-				Mode:     gui.TextModeWrap,
+				ID:        id,
+				RichText:  gui.RichText{Runs: codeRuns("shell", text, base, style)},
+				Mode:      gui.TextModeWrap,
+				Focusable: true,
+				FocusSkip: true,
 			}),
 		},
 	}))

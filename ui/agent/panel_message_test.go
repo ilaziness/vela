@@ -1,7 +1,9 @@
 package agent
 
 import (
+	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -71,7 +73,13 @@ func TestAssistantMessageMetaOrder(t *testing.T) {
 
 func renderMessage(t *testing.T, chat *model.Chat, msg *model.Message, pngName string) (*gui.Window, *gui.Layout) {
 	t.Helper()
-	st := &app.State{AgentChat: chat}
+	return renderMessageState(t, &app.State{AgentChat: chat}, msg, pngName)
+}
+
+// renderMessageState renders one message with a prepared state, so a test can
+// pre-open a card (its body only exists while open).
+func renderMessageState(t *testing.T, st *app.State, msg *model.Message, pngName string) (*gui.Window, *gui.Layout) {
+	t.Helper()
 	ctrl := &app.Controller{}
 	win := gui.NewTestWindow(t, gui.WindowCfg{
 		Width:  420,
@@ -113,4 +121,119 @@ func mustFindByLeaf(t *testing.T, win *gui.Window, root *gui.Layout, leaf string
 	}
 	t.Fatalf("no layout for leaf %q (resolved %v)", leaf, ids)
 	return nil
+}
+
+// TestChatTextSelectable pins which bubble text takes part in selection:
+// assistant markdown, the user's own text and a tool card's body/output are
+// selectable content, while the expandable card heads and reasoning bodies
+// stay plain (they are controls, not copyable text).
+func TestChatTextSelectable(t *testing.T) {
+	i18n.SetLanguage(i18n.LangZhCN)
+
+	t.Run("assistant markdown copies with ctrl a c", func(t *testing.T) {
+		const body = "这是助手回复。"
+		chat := model.NewChat("sess-select")
+		msg := &model.Message{
+			ID:     "a1",
+			Role:   model.RoleAssistant,
+			Blocks: []*model.Block{{Kind: model.BlockText, Text: body}},
+		}
+		chat.Messages = []*model.Message{msg}
+
+		win, root := renderMessage(t, chat, msg, "agent-select-md.png")
+		mdID := mustResolveID(t, win, "agent-md-a1-0")
+		ly, ok := root.FindByID(mdID)
+		if !ok || ly.Shape == nil || !ly.Shape.Focusable {
+			t.Fatalf("assistant markdown must be selectable, layout=%v", ok)
+		}
+		t.Logf("markdown x=%.1f y=%.1f w=%.1f h=%.1f", ly.Shape.X, ly.Shape.Y,
+			ly.Shape.Width, ly.Shape.Height)
+
+		var copied string
+		win.SetClipboardFn(func(s string) { copied = s })
+		if err := win.TestKey(mdID, gui.KeyA, gui.ModCtrl); err != nil {
+			t.Fatal(err)
+		}
+		if err := win.TestKey(mdID, gui.KeyC, gui.ModCtrl); err != nil {
+			t.Fatal(err)
+		}
+		if strings.TrimSpace(copied) != body {
+			t.Fatalf("clipboard=%q, want %q", copied, body)
+		}
+	})
+
+	t.Run("user text is selectable", func(t *testing.T) {
+		chat := model.NewChat("sess-select")
+		msg := &model.Message{
+			ID:     "u1",
+			Role:   model.RoleUser,
+			Blocks: []*model.Block{{Kind: model.BlockText, Text: "看下这两个图片的内容"}},
+		}
+		chat.Messages = []*model.Message{msg}
+
+		win, root := renderMessage(t, chat, msg, "agent-select-user.png")
+		ly := mustFindByLeaf(t, win, root, "agent-msg-text-u1")
+		if !ly.Shape.Focusable {
+			t.Fatal("user message text must be selectable")
+		}
+	})
+
+	t.Run("tool card body and output", func(t *testing.T) {
+		chat := model.NewChat("sess-select")
+		msg := &model.Message{
+			ID:   "a2",
+			Role: model.RoleAssistant,
+			Blocks: []*model.Block{
+				{Kind: model.BlockReasoning, Text: "先看目录。"},
+				{Kind: model.BlockTool, Tool: &model.ToolCall{
+					ID:     "c1",
+					Name:   "run_ssh_command",
+					Input:  json.RawMessage(`{"command":"ls -la"}`),
+					Output: json.RawMessage(`"total 0"`),
+					Status: model.ToolSuccess,
+				}},
+			},
+		}
+		chat.Messages = []*model.Message{msg}
+		// The bodies only exist while their cards are open.
+		st := &app.State{AgentChat: chat, AgentCards: map[string]*app.AgentCard{
+			"reasoning-a2-0": {Open: true},
+			"tool-c1-out":    {Open: true},
+		}}
+
+		win, root := renderMessageState(t, st, msg, "agent-select-tool.png")
+		if ly := mustFindByLeaf(t, win, root, "agent-tool-in-c1"); !ly.Shape.Focusable {
+			t.Fatal("tool input text must be selectable")
+		}
+		if ly := mustFindByLeaf(t, win, root, "agent-tool-out-c1"); !ly.Shape.Focusable {
+			t.Fatal("tool output must be selectable")
+		}
+
+		// A card's panel is a toggle target, never selectable text; the
+		// reasoning body adds nothing focusable either.
+		if ly := mustFindByLeaf(t, win, root, "agent-tool-c1-out"); ly.Shape.Focusable {
+			t.Fatal("tool output card panel must not be focusable")
+		}
+		reasoning := mustFindByLeaf(t, win, root, "agent-reasoning-a2-0")
+		assertNoFocusable(t, reasoning, "reasoning card")
+	})
+}
+
+func mustResolveID(t *testing.T, win *gui.Window, leaf string) string {
+	t.Helper()
+	ids := win.ResolveID(leaf)
+	if len(ids) == 0 {
+		t.Fatalf("ResolveID(%q) empty", leaf)
+	}
+	return ids[0]
+}
+
+func assertNoFocusable(t *testing.T, ly *gui.Layout, where string) {
+	t.Helper()
+	if ly.Shape != nil && ly.Shape.Focusable {
+		t.Fatalf("%s must not be selectable", where)
+	}
+	for i := range ly.Children {
+		assertNoFocusable(t, &ly.Children[i], where)
+	}
 }
