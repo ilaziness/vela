@@ -102,10 +102,13 @@ func (c *Controller) AgentModeShortcutActive(w *gui.Window) bool {
 	if !st.AgentOpen || !c.agentModeInteractive(st) {
 		return false
 	}
-	return focusInAgentComposer(w)
+	return FocusInAgentComposer(w)
 }
 
-func focusInAgentComposer(w *gui.Window) bool {
+// FocusInAgentComposer reports whether focus is on the composer row or the
+// draft field under it. The mode shortcut and the composer frame's focus
+// border share it.
+func FocusInAgentComposer(w *gui.Window) bool {
 	focus := w.FocusID()
 	if focus == "" {
 		return false

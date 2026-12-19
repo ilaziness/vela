@@ -924,6 +924,11 @@ func composer(w *gui.Window, ctrl *app.Controller, st *app.State, chat *model.Ch
 		Text:        st.AgentDraft,
 		Placeholder: placeholder,
 		Sizing:      gui.FillFit,
+		// The frame owns the outline and the fill: a border here would read
+		// as a second, nested box.
+		SizeBorder: gui.NoBorder,
+		Colors:     gui.Flat(gui.ColorTransparent),
+		Padding:    gui.NewPadding(2, 4, 2, 4),
 		// A Fit-height Input takes its height from the text, so a stated
 		// Height is added on top of the content instead of floor-ing it.
 		// Min/Max bound the growth: the field stays one line tall when
@@ -1017,12 +1022,20 @@ func composer(w *gui.Window, ctrl *app.Controller, st *app.State, chat *model.Ch
 		},
 	})
 
+	// Tight clip: the theme's focus glow paints outside the field and would
+	// read as a second outline inside the frame.
+	fieldClip := gui.Column(layout.Flush(gui.ContainerCfg{
+		Sizing:  gui.FillFit,
+		Clip:    true,
+		Content: []gui.View{input},
+	}))
+
 	body := []gui.View{}
 	if row := draftAttachRow(ctrl, st.AgentAttachments); row != nil {
 		body = append(body, row)
 	}
 	body = append(body,
-		input,
+		fieldClip,
 		gui.Row(layout.Flush(gui.ContainerCfg{
 			ID:      "agent-composer-actions",
 			Sizing:  gui.FillFit,
@@ -1037,11 +1050,45 @@ func composer(w *gui.Window, ctrl *app.Controller, st *app.State, chat *model.Ch
 			},
 		})),
 	)
+	box := gui.Column(layout.Flush(gui.ContainerCfg{
+		ID:          "agent-composer-box",
+		Sizing:      gui.FillFit,
+		Spacing:     gui.SpacingTight,
+		Padding:     gui.NewPadding(8, 6, 6, 6),
+		Color:       th.ColorBackground,
+		ColorBorder: th.ColorBorder,
+		SizeBorder:  gui.BorderThin,
+		Radius:      gui.RadiusLarge,
+		// Focus is applied after arrange and can move without a rebuild, so
+		// the frame recolors itself every frame.
+		AmendLayout: func(ctx gui.EventCtx) {
+			if ctx.Layout == nil || ctx.Window == nil {
+				return
+			}
+			border := th.ColorBorder
+			if app.FocusInAgentComposer(ctx.Window) {
+				border = th.ColorBorderFocus
+			}
+			ctx.Layout.Shape.ColorBorder = border
+		},
+		// The frame reads as one field, so a press on its own padding puts
+		// the caret in the draft instead of clearing focus.
+		OnClick: func(ctx gui.EventCtx) {
+			ctx.Consume()
+			if !svcReady {
+				return
+			}
+			if ids := ctx.Window.ResolveID("agent-composer"); len(ids) > 0 {
+				ctx.Window.SetFocus(ids[0])
+			}
+		},
+		Content: body,
+	}))
 	return gui.Column(layout.Flush(gui.ContainerCfg{
 		ID:      "agent-composer-row",
 		Sizing:  gui.FillFit,
 		Spacing: gui.SpacingTight,
-		Padding: gui.NewPadding(6, 8, 8, 8),
-		Content: body,
+		Padding: gui.NewPadding(4, 6, 6, 6),
+		Content: []gui.View{box},
 	}))
 }

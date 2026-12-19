@@ -78,6 +78,130 @@ func TestComposerModeSwitchGeometry(t *testing.T) {
 	}
 }
 
+func TestComposerFrameGeometry(t *testing.T) {
+	i18n.SetLanguage(i18n.LangZhCN)
+	t.Cleanup(func() { i18n.SetLanguage(i18n.LangEn) })
+
+	cases := []struct {
+		width int
+		draft string
+	}{
+		{width: 420},
+		{width: 420, draft: "多行草稿"},
+		{width: 220},
+		{width: 220, draft: "多行草稿"},
+	}
+	for _, tc := range cases {
+		name := widthName(tc.width)
+		if tc.draft == "" {
+			name += "-empty"
+		}
+		t.Run(name, func(t *testing.T) {
+			st, ctrl, _ := readyComposer(t)
+			st.AgentDraft = tc.draft
+			win := renderComposer(t, st, ctrl, tc.width, 240, "agent-frame-"+name+".png")
+			root := win.TestRender(nil)
+			box := mustFindByLeaf(t, win, root, "agent-composer-box")
+			field := mustFindByLeaf(t, win, root, "agent-composer")
+			actions := mustFindByLeaf(t, win, root, "agent-composer-actions")
+
+			t.Logf("width=%d draft=%q box x=%.1f y=%.1f w=%.1f h=%.1f field x=%.1f y=%.1f w=%.1f h=%.1f actions y=%.1f h=%.1f",
+				tc.width, tc.draft, box.Shape.X, box.Shape.Y, box.Shape.Width, box.Shape.Height,
+				field.Shape.X, field.Shape.Y, field.Shape.Width, field.Shape.Height,
+				actions.Shape.Y, actions.Shape.Height)
+
+			// The frame is the only outline: it draws a border, the draft
+			// field inside it must not.
+			if box.Shape.SizeBorder <= 0 {
+				t.Fatalf("frame border width=%.1f, want the theme border", box.Shape.SizeBorder)
+			}
+			if field.Shape.SizeBorder != 0 {
+				t.Fatalf("draft field border width=%.1f, want 0 (frame owns the outline)", field.Shape.SizeBorder)
+			}
+
+			// Field and actions both sit inside the frame, with the frame's
+			// padding around them.
+			boxRight := box.Shape.X + box.Shape.Width
+			boxBottom := box.Shape.Y + box.Shape.Height
+			if !(field.Shape.X > box.Shape.X && field.Shape.X+field.Shape.Width < boxRight) {
+				t.Fatalf("field not inset in frame: field %.1f..%.1f frame %.1f..%.1f",
+					field.Shape.X, field.Shape.X+field.Shape.Width, box.Shape.X, boxRight)
+			}
+			if field.Shape.Y <= box.Shape.Y {
+				t.Fatalf("field y=%.1f not below frame top y=%.1f", field.Shape.Y, box.Shape.Y)
+			}
+			if actions.Shape.X < box.Shape.X || actions.Shape.Y+actions.Shape.Height > boxBottom+0.5 {
+				t.Fatalf("actions row outside frame: actions %.1f,%.1f h=%.1f frame bottom=%.1f",
+					actions.Shape.X, actions.Shape.Y, actions.Shape.Height, boxBottom)
+			}
+			if box.Shape.X < 0 || boxRight > float32(tc.width)+1 {
+				t.Fatalf("frame overflows the composer: x=%.1f right=%.1f width=%d",
+					box.Shape.X, boxRight, tc.width)
+			}
+		})
+	}
+}
+
+func TestComposerFrameFocusBorder(t *testing.T) {
+	i18n.SetLanguage(i18n.LangEn)
+	th := gui.CurrentTheme()
+
+	for _, width := range []int{420, 220} {
+		t.Run(widthName(width), func(t *testing.T) {
+			st, ctrl, _ := readyComposer(t)
+			win := renderComposer(t, st, ctrl, width, 240, "agent-frame-focus-"+widthName(width)+".png")
+
+			box := mustFindByLeaf(t, win, win.TestRender(nil), "agent-composer-box")
+			if box.Shape.ColorBorder != th.ColorBorder {
+				t.Fatalf("resting frame border=%v, want %v", box.Shape.ColorBorder, th.ColorBorder)
+			}
+
+			if err := win.TestFocus(mustResolve(t, win, "agent-composer")); err != nil {
+				t.Fatal(err)
+			}
+			box = mustFindByLeaf(t, win, win.TestRender(nil), "agent-composer-box")
+			if box.Shape.ColorBorder != th.ColorBorderFocus {
+				t.Fatalf("focused frame border=%v, want %v", box.Shape.ColorBorder, th.ColorBorderFocus)
+			}
+
+			// Focus leaving the frame must restore the resting border.
+			if err := win.TestFocus(mustResolve(t, win, "focus-other")); err != nil {
+				t.Fatal(err)
+			}
+			box = mustFindByLeaf(t, win, win.TestRender(nil), "agent-composer-box")
+			if box.Shape.ColorBorder != th.ColorBorder {
+				t.Fatalf("border after blur=%v, want %v", box.Shape.ColorBorder, th.ColorBorder)
+			}
+		})
+	}
+}
+
+func TestComposerFramePaddingFocus(t *testing.T) {
+	i18n.SetLanguage(i18n.LangEn)
+	st, ctrl, _ := readyComposer(t)
+	win := renderComposer(t, st, ctrl, 420, 240, "agent-frame-padding.png")
+	composerID := mustResolve(t, win, "agent-composer")
+	box := mustFindByLeaf(t, win, win.TestRender(nil), "agent-composer-box")
+	field := mustFindByLeaf(t, win, win.TestRender(nil), "agent-composer")
+
+	// A point in the frame's left padding: inside the box, left of the field.
+	// An unclaimed press there would clear focus instead of focusing the draft.
+	x := box.Shape.X + 2
+	y := box.Shape.Y + box.Shape.Height/2
+	if x >= field.Shape.X {
+		t.Fatalf("test point x=%.1f not left of the field x=%.1f", x, field.Shape.X)
+	}
+	t.Logf("box x=%.1f w=%.1f field x=%.1f press at %.1f,%.1f",
+		box.Shape.X, box.Shape.Width, field.Shape.X, x, y)
+
+	win.EventFn(&gui.Event{Type: gui.EventMouseDown, MouseButton: gui.MouseLeft, MouseX: x, MouseY: y})
+	win.EventFn(&gui.Event{Type: gui.EventMouseUp, MouseButton: gui.MouseLeft, MouseX: x, MouseY: y})
+
+	if got := win.FocusID(); got != composerID {
+		t.Fatalf("press on frame padding focus=%q, want the draft %q", got, composerID)
+	}
+}
+
 func TestComposerModeMenuOpenAndSelect(t *testing.T) {
 	i18n.SetLanguage(i18n.LangEn)
 	st, ctrl, store := readyComposer(t)
