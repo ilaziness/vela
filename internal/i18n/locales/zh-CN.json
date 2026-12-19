@@ -895,6 +895,7 @@
   "shell.ssh.host_key_changed": "主机密钥已变更！",
   "shell.ssh.host_key_previous": "先前指纹:\n%s",
   "shell.ssh.trust_host_key": "信任此主机密钥？",
+  "shell.tab.more": "更多标签",
   "shell.tab.new": "新建标签",
   "shell.tab.new_connection": "新建连接",
   "shell.tab.open_hint": "打开一个标签页开始",

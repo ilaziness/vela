@@ -895,6 +895,7 @@
   "shell.ssh.host_key_changed": "Host key changed!",
   "shell.ssh.host_key_previous": "Previous fingerprint:\n%s",
   "shell.ssh.trust_host_key": "Trust host key?",
+  "shell.tab.more": "More tabs",
   "shell.tab.new": "New tab",
   "shell.tab.new_connection": "New connection",
   "shell.tab.open_hint": "Open a tab to get started",

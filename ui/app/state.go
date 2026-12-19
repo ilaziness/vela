@@ -69,6 +69,20 @@ func paneIsEmpty(p Pane) bool {
 	return p.SessID == "" && p.Status == TabStatusIdle
 }
 
+// TabBarMetrics is what the tab bar measured in the last layout: the width
+// the chips may use, the ⋮ trigger's width, each chip's natural width keyed
+// by its layout ID, and the tab count those numbers belong to. The bar picks
+// its hidden set from these numbers instead of go-gui's overflow pass, which
+// decides against an earlier sizing pass inside a splitter pane.
+type TabBarMetrics struct {
+	Available float32
+	Trigger   float32
+	Chips     map[string]float32
+	// Count is len(Tabs) when the numbers were taken; a stale count means the
+	// tab list changed since and the next layout has to place the tabs.
+	Count int
+}
+
 // Tab is one main-area tab.
 type Tab struct {
 	ID       string
@@ -153,6 +167,15 @@ type State struct {
 	SideVisible bool
 	Tabs        []Tab
 	ActiveTab   string
+	// TabOverflowAt is the index of the first tab chip the bar could not
+	// fit; len(Tabs) means every chip fit. The bar recomputes it from the
+	// measurements in TabBarMetrics.
+	TabOverflowAt int
+	// TabOverflowOpen shows the ⋮ dropdown listing the hidden tabs.
+	TabOverflowOpen bool
+	// TabBarMetrics is what the tab bar measured about itself in the last
+	// layout.
+	TabBarMetrics TabBarMetrics
 	// TabContentFade is the active tab's content opacity while the
 	// region fades in, and TabContentKey is what that region last showed
 	// (tab + terminal/form). A difference restarts the fade.
@@ -383,6 +406,40 @@ func (s *State) InsertTabAfter(afterID string, t Tab) {
 		}
 	}
 	s.Tabs = append(s.Tabs, t)
+}
+
+// IndexOfTab is the position of a tab, or -1.
+func (s *State) IndexOfTab(id string) int {
+	for i := range s.Tabs {
+		if s.Tabs[i].ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+// SwapTabs exchanges two tab positions.
+func (s *State) SwapTabs(i, j int) {
+	s.Tabs[i], s.Tabs[j] = s.Tabs[j], s.Tabs[i]
+}
+
+// PromoteActiveTab swaps the active tab into the last visible slot when the
+// last layout hid it, so the tab bar always shows what the user is looking
+// at. It does nothing before the first measurement, when the tab list changed
+// since that measurement (the next layout places the tab), or when the tab is
+// already in the bar. Reports whether anything moved.
+func (s *State) PromoteActiveTab() bool {
+	m := &s.TabBarMetrics
+	at := s.TabOverflowAt
+	if m.Available <= 0 || m.Count != len(s.Tabs) || at <= 0 || at >= len(s.Tabs) {
+		return false
+	}
+	from := s.IndexOfTab(s.ActiveTab)
+	if from < at {
+		return false
+	}
+	s.SwapTabs(at-1, from)
+	return true
 }
 
 // RemoveTab drops a tab by id.

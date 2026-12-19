@@ -50,10 +50,25 @@ func Root(w *gui.Window, ctrl *app.Controller, chrome Chrome) gui.View {
 		cols = append(cols, chromeui.ResizeGrip())
 	}
 
-	return gui.Row(flush(gui.ContainerCfg{
+	layers := []gui.View{gui.Row(flush(gui.ContainerCfg{
 		Sizing:  gui.FillFill,
 		Color:   th.ColorBackground,
 		Content: cols,
+	}))}
+	// A press anywhere outside the tab bar's overflow menu closes it, so the
+	// catcher covers the whole window (rail and sidebars included). The menu
+	// keeps its own float layer (Z 20) above the catcher, so its items stay
+	// clickable. The stack carries no ID on purpose: an ID-bearing wrapper
+	// would re-scope every effective ID below it, and it stays mounted either
+	// way so nothing remounts.
+	if st.TabOverflowOpen && st.TabOverflowAt < len(st.Tabs) {
+		layers = append(layers, layout.DismissCatcher("tab-overflow-dismiss", func(gui.EventCtx) {
+			st.TabOverflowOpen = false
+		}))
+	}
+	return gui.Stack(flush(gui.ContainerCfg{
+		Sizing:  gui.FillFill,
+		Content: layers,
 	}))
 }
 
@@ -126,18 +141,21 @@ func mainPane(w *gui.Window, ctrl *app.Controller, st *app.State) gui.View {
 	// Framed: the agent is a sibling of the whole stage so its header
 	// lines up with the tab bar. Frameless: the tab bar is the caption
 	// strip and stays full-width; the agent Sidebar only shares the body.
+	var pane gui.View
 	if st.Frameless {
-		return gui.Column(flush(gui.ContainerCfg{
+		pane = gui.Column(flush(gui.ContainerCfg{
 			Sizing:  gui.FillFill,
 			Color:   th.ColorBackground,
 			Content: []gui.View{tabs, agentDock(w, ctrl, st, body)},
 		}))
+	} else {
+		pane = agentDock(w, ctrl, st, gui.Column(flush(gui.ContainerCfg{
+			Sizing:  gui.FillFill,
+			Color:   th.ColorBackground,
+			Content: []gui.View{tabs, body},
+		})))
 	}
-	return agentDock(w, ctrl, st, gui.Column(flush(gui.ContainerCfg{
-		Sizing:  gui.FillFill,
-		Color:   th.ColorBackground,
-		Content: []gui.View{tabs, body},
-	})))
+	return pane
 }
 
 // tabContentFadeAnimID is the single fade animation of the main pane's

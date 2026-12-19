@@ -144,12 +144,8 @@ func TestTabChipCloseHitArea(t *testing.T) {
 	}
 }
 
-// Many frameless tabs must compress inside session-tabs-strip instead of
-// shoving chrome-controls past the window edge.
-func TestTabBarFramelessControlsStayVisible(t *testing.T) {
-	i18n.SetLanguage(i18n.LangEn)
-
-	const n = 12
+// manyTabs builds n connected session tabs with user@host:port titles.
+func manyTabs(n int) []app.Tab {
 	tabs := make([]app.Tab, n)
 	for i := range tabs {
 		id := fmt.Sprintf("t%d", i+1)
@@ -161,6 +157,73 @@ func TestTabBarFramelessControlsStayVisible(t *testing.T) {
 			SessID: id,
 		}
 	}
+	return tabs
+}
+
+func tabBarView(win *gui.Window) gui.View {
+	return TabBar(win, &app.Controller{})
+}
+
+// A tab that itself causes the first overflow still gets its chip: the bar
+// reconciles after measuring, and the chip it displaces moves to the end of
+// the list, i.e. the end of the ⋮ menu.
+func TestNewTabPromotedWhenItCausesOverflow(t *testing.T) {
+	i18n.SetLanguage(i18n.LangEn)
+	newConnectTab := func(id string) app.Tab { return app.Tab{ID: id, Kind: app.TabConnect} }
+
+	// Probe one chip's width, then pick the narrowest bar that still fits two.
+	probe := &app.State{ActiveTab: "c1", Tabs: []app.Tab{newConnectTab("c1")}}
+	pw := gui.NewTestWindow(t, gui.WindowCfg{Width: 400, Height: 80, State: probe})
+	pw.TestRender(tabBarView)
+	pw.TestRender(nil)
+	chipW := probe.TabBarMetrics.Chips["tab-chip-c1"]
+	if chipW <= 0 {
+		t.Fatalf("probe measured chip width %v", chipW)
+	}
+
+	st := &app.State{ActiveTab: "c1", Tabs: []app.Tab{newConnectTab("c1"), newConnectTab("c2")}}
+	// Two chips plus the ⋮ fit this width, a third chip does not.
+	w := gui.NewTestWindow(t, gui.WindowCfg{Width: int(2*chipW) + 60, Height: 80, State: st})
+	w.TestRender(tabBarView)
+	w.TestRender(nil)
+	if st.TabOverflowAt != len(st.Tabs) {
+		t.Fatalf("TabOverflowAt=%d of %d: both chips should fit this width", st.TabOverflowAt, len(st.Tabs))
+	}
+
+	st.Tabs = append(st.Tabs, newConnectTab("c3"))
+	ctrl := &app.Controller{}
+	ctrl.ActivateTab(w, "c3")
+	// The new chip's width is only known once it has been drawn, so the bar
+	// needs a frame to measure it and one more to place it.
+	var root *gui.Layout
+	for i := 0; i < 4; i++ {
+		root = w.TestRender(nil)
+	}
+
+	if st.TabOverflowAt != 2 {
+		t.Fatalf("TabOverflowAt=%d of %d, want the two last chips", st.TabOverflowAt, len(st.Tabs))
+	}
+	if got := st.Tabs[1].ID; got != "c3" {
+		t.Fatalf("last visible slot holds %q, want the new tab c3", got)
+	}
+	if got := st.Tabs[2].ID; got != "c2" {
+		t.Fatalf("menu ends with %q, want the displaced c2", got)
+	}
+	if _, ok := findID(root, "tab-chip-c3"); !ok {
+		t.Fatal("new tab chip missing from the bar")
+	}
+	if _, ok := findID(root, "tab-chip-c2"); ok {
+		t.Fatal("displaced chip still drawn in the bar")
+	}
+}
+
+// Many frameless tabs must move into the ⋮ menu instead of shoving the
+// chrome controls out, and the strip must take every pixel the controls
+// leave (the caption cluster's spacer used to split the bar in half).
+func TestTabBarFramelessControlsStayVisible(t *testing.T) {
+	i18n.SetLanguage(i18n.LangEn)
+
+	tabs := manyTabs(12)
 	st := &app.State{
 		Frameless: true,
 		ActiveTab: "t1",
@@ -172,9 +235,7 @@ func TestTabBarFramelessControlsStayVisible(t *testing.T) {
 		Height: 80,
 		State:  st,
 		OnInit: func(win *gui.Window) {
-			win.SetView(func(win *gui.Window) gui.View {
-				return TabBar(win, &app.Controller{})
-			})
+			win.SetView(tabBarView)
 		},
 	})
 	png := filepath.Join(t.TempDir(), "frameless-tabs-overflow.png")
@@ -182,6 +243,8 @@ func TestTabBarFramelessControlsStayVisible(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// One render measures the bar, the next one lays out the hidden set.
+	w.TestRender(nil)
 	root := w.TestRender(nil)
 	bar, ok := findID(root, "session-tabs")
 	if !ok || bar.Shape == nil {
@@ -195,60 +258,73 @@ func TestTabBarFramelessControlsStayVisible(t *testing.T) {
 	if !ok || controls.Shape == nil {
 		t.Fatal("missing chrome-controls")
 	}
+	add, ok := findID(root, "tab-add")
+	if !ok || add.Shape == nil {
+		t.Fatal("missing tab-add")
+	}
+	trigger, ok := findID(root, "tab-overflow-trigger-wrap")
+	if !ok || trigger.Shape == nil {
+		t.Fatal("missing tab-overflow-trigger-wrap")
+	}
 
-	barRight := bar.Shape.X + bar.Shape.Width
 	ctrlRight := controls.Shape.X + controls.Shape.Width
-	if ctrlRight > barRight+1 {
+	if ctrlRight > bar.Shape.X+bar.Shape.Width+1 {
 		t.Fatalf("chrome-controls right=%.1f past session-tabs right=%.1f",
-			ctrlRight, barRight)
+			ctrlRight, bar.Shape.X+bar.Shape.Width)
 	}
-	if controls.Shape.X+controls.Shape.Width > float32(winW)+1 {
-		t.Fatalf("chrome-controls right=%.1f past window width %d",
-			controls.Shape.X+controls.Shape.Width, winW)
+	if ctrlRight > float32(winW)+1 {
+		t.Fatalf("chrome-controls right=%.1f past window width %d", ctrlRight, winW)
 	}
 
-	var chipsW float32
-	for i := range tabs {
-		chip, ok := findID(root, "tab-chip-"+tabs[i].ID)
-		if !ok || chip.Shape == nil {
-			t.Fatalf("missing tab-chip-%s", tabs[i].ID)
-		}
-		chipsW += chip.Shape.Width
+	// The strip fills what the caption cluster does not take.
+	if gap := bar.Shape.Width - strip.Shape.Width - controls.Shape.Width; gap > 1 || gap < -1 {
+		t.Fatalf("strip w=%.1f, bar w=%.1f, controls w=%.1f: strip does not take the leftover",
+			strip.Shape.Width, bar.Shape.Width, controls.Shape.Width)
 	}
-	if strip.Shape.Width >= chipsW {
-		t.Fatalf("session-tabs-strip w=%.1f not compressed below chips sum=%.1f",
-			strip.Shape.Width, chipsW)
+
+	// The ⋮ really overflows here, and the add button follows it.
+	if trigger.Shape.Width <= 0 {
+		t.Fatal("overflow trigger missing although the chips overflow")
+	}
+	if add.Shape.X+1 < trigger.Shape.X+trigger.Shape.Width {
+		t.Fatalf("add x=%.1f, trigger right=%.1f: add does not follow the ⋮",
+			add.Shape.X, trigger.Shape.X+trigger.Shape.Width)
+	}
+
+	// The chips that do not fit are not built at all.
+	visible := 0
+	for i, tab := range tabs {
+		chip, ok := findID(root, "tab-chip-"+tab.ID)
+		if ok != (i < st.TabOverflowAt) {
+			t.Fatalf("tab %d (%s) drawn=%v, want %v", i, tab.ID, ok, i < st.TabOverflowAt)
+		}
+		if ok {
+			if chip.Shape == nil || chip.Shape.Width <= 0 {
+				t.Fatalf("visible chip %s collapsed", tab.ID)
+			}
+			visible++
+		}
+	}
+	if visible >= len(tabs) {
+		t.Fatal("no chip moved into the overflow menu")
+	}
+	if st.TabOverflowAt != visible {
+		t.Fatalf("TabOverflowAt=%d, want the %d visible chips", st.TabOverflowAt, visible)
 	}
 }
 
-// Framed mode still wraps chips in the scroll strip so a crowded bar
-// cannot grow past the window.
-func TestTabBarFramedStripCompresses(t *testing.T) {
-	const n = 12
-	tabs := make([]app.Tab, n)
-	for i := range tabs {
-		id := fmt.Sprintf("t%d", i+1)
-		tabs[i] = app.Tab{
-			ID:     id,
-			Kind:   app.TabSession,
-			Title:  fmt.Sprintf("host-%d.example.com", i+1),
-			Status: app.TabStatusIdle,
-		}
-	}
+// Framed mode hides the tail the same way: no scroll strip, the ⋮ lists it.
+func TestTabBarFramedOverflowHidesTail(t *testing.T) {
+	tabs := manyTabs(12)
 	st := &app.State{ActiveTab: "t1", Tabs: tabs}
 	const winW = 480
 	w := gui.NewTestWindow(t, gui.WindowCfg{Width: winW, Height: 80, State: st})
-	root := w.TestRender(func(win *gui.Window) gui.View {
-		return TabBar(win, &app.Controller{})
-	})
+	w.TestRender(tabBarView)
+	root := w.TestRender(nil)
 
 	bar, ok := findID(root, "session-tabs")
 	if !ok || bar.Shape == nil {
 		t.Fatal("missing session-tabs")
-	}
-	strip, ok := findID(root, "session-tabs-strip")
-	if !ok || strip.Shape == nil {
-		t.Fatal("missing session-tabs-strip")
 	}
 	if bar.Shape.Width > float32(winW)+1 {
 		t.Fatalf("session-tabs w=%.1f past window width %d", bar.Shape.Width, winW)
@@ -256,16 +332,100 @@ func TestTabBarFramedStripCompresses(t *testing.T) {
 	if _, ok := findID(root, "chrome-controls"); ok {
 		t.Fatal("framed tab bar should not draw chrome-controls")
 	}
-	var chipsW float32
-	for i := range tabs {
-		chip, ok := findID(root, "tab-chip-"+tabs[i].ID)
-		if !ok || chip.Shape == nil {
-			t.Fatalf("missing tab-chip-%s", tabs[i].ID)
-		}
-		chipsW += chip.Shape.Width
+	trigger, ok := findID(root, "tab-overflow-trigger-wrap")
+	if !ok || trigger.Shape == nil || trigger.Shape.Width <= 0 {
+		t.Fatal("overflow trigger clipped although the chips overflow")
 	}
-	if strip.Shape.Width >= chipsW {
-		t.Fatalf("session-tabs-strip w=%.1f not compressed below chips sum=%.1f",
-			strip.Shape.Width, chipsW)
+
+	visible := 0
+	for i, tab := range tabs {
+		if _, drawn := findID(root, "tab-chip-"+tab.ID); drawn != (i < st.TabOverflowAt) {
+			t.Fatalf("tab %d (%s) drawn=%v, want %v", i, tab.ID, drawn, i < st.TabOverflowAt)
+		}
+		if i < st.TabOverflowAt {
+			visible++
+		}
+	}
+	if visible <= 0 || visible >= len(tabs) {
+		t.Fatalf("visible chips=%d, want a partial bar", visible)
+	}
+	if st.TabOverflowAt != visible {
+		t.Fatalf("TabOverflowAt=%d, want %d", st.TabOverflowAt, visible)
+	}
+}
+
+// A bar with room to spare keeps the ⋮ out of the tree.
+func TestTabBarNoOverflowHidesTrigger(t *testing.T) {
+	tabs := manyTabs(3)
+	st := &app.State{ActiveTab: "t1", Tabs: tabs}
+	w := gui.NewTestWindow(t, gui.WindowCfg{Width: 800, Height: 80, State: st})
+	w.TestRender(tabBarView)
+	root := w.TestRender(nil)
+
+	if _, ok := findID(root, "tab-overflow-trigger-wrap"); ok {
+		t.Fatal("overflow trigger drawn although every chip fits")
+	}
+	for _, tab := range tabs {
+		if _, ok := findID(root, "tab-chip-"+tab.ID); !ok {
+			t.Fatalf("tab %s missing although every chip fits", tab.ID)
+		}
+	}
+	if st.TabOverflowAt != len(tabs) {
+		t.Fatalf("TabOverflowAt=%d, want %d (nothing hidden)", st.TabOverflowAt, len(tabs))
+	}
+	if st.TabOverflowOpen {
+		t.Fatal("menu flagged open with nothing to list")
+	}
+}
+
+// The ⋮ menu lists exactly the hidden tabs, and picking one swaps it into
+// the bar in place of the last chip that fit.
+func TestTabOverflowMenuPromotesPickedTab(t *testing.T) {
+	i18n.SetLanguage(i18n.LangEn)
+
+	tabs := manyTabs(12)
+	st := &app.State{ActiveTab: "t1", Tabs: tabs}
+	w := gui.NewTestWindow(t, gui.WindowCfg{Width: 480, Height: 700, State: st})
+	w.TestRender(tabBarView)
+	w.TestRender(nil)
+
+	at := st.TabOverflowAt
+	if at <= 0 || at >= len(tabs) {
+		t.Fatalf("TabOverflowAt=%d, want a partial bar", at)
+	}
+
+	st.TabOverflowOpen = true
+	root := w.TestRender(nil)
+	menu, ok := findID(root, "tab-overflow-menu")
+	if !ok || menu.Shape == nil {
+		t.Fatal("missing tab-overflow-menu")
+	}
+	if menu.Shape.Width <= 0 || menu.Shape.Height <= 0 {
+		t.Fatalf("menu %.1fx%.1f, want a drawn dropdown", menu.Shape.Width, menu.Shape.Height)
+	}
+	for i, tab := range tabs {
+		found := len(w.ResolveID("tab-overflow-item-"+tab.ID)) > 0
+		if want := i >= at; found != want {
+			t.Fatalf("tab %d (%s) listed=%v, want %v", i, tab.ID, found, want)
+		}
+	}
+
+	picked := tabs[len(tabs)-1].ID
+	ids := w.ResolveID("tab-overflow-item-" + picked)
+	if err := w.TestClick(ids[0]); err != nil {
+		t.Fatalf("click menu item: %v", err)
+	}
+
+	if got := st.Tabs[at-1].ID; got != picked {
+		t.Fatalf("chip %d = %q, want the picked %q", at-1, got, picked)
+	}
+	if st.ActiveTab != picked {
+		t.Fatalf("ActiveTab=%q, want %q", st.ActiveTab, picked)
+	}
+	if st.TabOverflowOpen {
+		t.Fatal("menu stayed open after a pick")
+	}
+	if len(w.ResolveID("tab-overflow-menu")) != 0 {
+		t.Fatal("menu still drawn after a pick")
 	}
 }

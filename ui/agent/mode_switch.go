@@ -136,15 +136,9 @@ func modeMenuItem(ctrl *app.Controller, id, label, mode string, selected bool) g
 // remain clickable. A press here closes the menu and does not change
 // AgentMode.
 func modeMenuDismissOverlay() gui.View {
-	return gui.Column(layout.Flush(gui.ContainerCfg{
-		ID:     "agent-mode-menu-dismiss",
-		Sizing: gui.FillFill,
-		Color:  gui.ColorTransparent,
-		OnClick: func(ctx gui.EventCtx) {
-			ctx.Consume()
-			closeAgentModeMenu(ctx.Window)
-		},
-	}))
+	return layout.DismissCatcher("agent-mode-menu-dismiss", func(ctx gui.EventCtx) {
+		closeAgentModeMenu(ctx.Window)
+	})
 }
 
 func closeAgentModeMenu(w *gui.Window) {

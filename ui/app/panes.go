@@ -229,6 +229,10 @@ func (c *Controller) resolvePaneTarget(st *State, target paneRef) (*Tab, int, er
 func (c *Controller) ActivateTab(w *gui.Window, tabID string) {
 	st := gui.State[State](w)
 	st.ActiveTab = tabID
+	// The bar always shows the active tab, so a pick from the ⋮ menu lands in
+	// the bar right away instead of a frame later. A tab added since the last
+	// layout is left alone here: the next layout places it.
+	st.PromoteActiveTab()
 	c.focusActiveTerm(st)
 }
 

@@ -22,10 +22,18 @@ func controlsFor(w *gui.Window, s style) gui.View {
 // content: leading styles prepend the cluster (+ gap); trailing styles
 // append a FillFit spacer then the cluster. Callers never branch on GOOS.
 func PlaceInRow(w *gui.Window, items []gui.View) []gui.View {
-	return placeInRowFor(w, currentStyle(), items)
+	return placeInRowFor(w, currentStyle(), items, true)
 }
 
-func placeInRowFor(w *gui.Window, s style, items []gui.View) []gui.View {
+// PlaceInRowTight is PlaceInRow without the trailing Fill spacer. A row
+// whose own first item is FillFit (the tab strip) fills the bar itself, so
+// the spacer would split the leftover width with it and hand the tabs only
+// half of the bar.
+func PlaceInRowTight(w *gui.Window, items []gui.View) []gui.View {
+	return placeInRowFor(w, currentStyle(), items, false)
+}
+
+func placeInRowFor(w *gui.Window, s style, items []gui.View, spacer bool) []gui.View {
 	cluster := controlsFor(w, s)
 	if s == styleDarwin {
 		out := make([]gui.View, 0, len(items)+2)
@@ -34,11 +42,10 @@ func placeInRowFor(w *gui.Window, s style, items []gui.View) []gui.View {
 	}
 	out := make([]gui.View, 0, len(items)+2)
 	out = append(out, items...)
-	out = append(out,
-		gui.Rectangle(gui.RectangleCfg{Sizing: gui.FillFit}),
-		cluster,
-	)
-	return out
+	if spacer {
+		out = append(out, gui.Rectangle(gui.RectangleCfg{Sizing: gui.FillFit}))
+	}
+	return append(out, cluster)
 }
 
 func leadingGap() gui.View {

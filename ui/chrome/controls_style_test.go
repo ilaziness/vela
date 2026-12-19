@@ -97,7 +97,7 @@ func TestControlsStyleGeometry(t *testing.T) {
 							VAlign: gui.VAlignMiddle,
 							Content: placeInRowFor(win, s, []gui.View{
 								gui.Text(gui.TextCfg{Text: "Title", TextStyle: th.TextStyleBody}),
-							}),
+							}, true),
 						}))
 					})
 				},
