@@ -167,6 +167,14 @@ func sftpFadeAnimID(sessID string) string {
 	return "sftp-fade-" + sessID
 }
 
+func sftpLocalFadeAnimID(sessID string) string {
+	return "sftp-local-fade-" + sessID
+}
+
+// SFTPLocalFadeAnimID exposes the local pane fade's animation ID so the
+// pane can tell a live fade from a resting pane.
+func SFTPLocalFadeAnimID(sessID string) string { return sftpLocalFadeAnimID(sessID) }
+
 // SFTPFadeAnimID exposes the fade's animation ID so the shell can tell
 // a live fade from a resting surface without duplicating the key.
 func SFTPFadeAnimID(sessID string) string { return sftpFadeAnimID(sessID) }
@@ -251,6 +259,15 @@ func (c *Controller) openSFTPNow(w *gui.Window, tab *Tab) {
 		s.Fade = 0
 		st.SFTP[sessID] = s
 	}
+	// A fade cut short by a previous close settles here: drop the stale
+	// tween and put the pane back at rest, so the next toggle starts from
+	// a known opacity instead of a frozen mid-fade value.
+	w.AnimationRemove(sftpLocalFadeAnimID(sessID))
+	if s.LocalCollapsing {
+		s.settleLocalCollapse()
+	} else {
+		s.LocalFade = 1
+	}
 	closeToolPanels(tab)
 	tab.SFTPOpen = true
 	w.AnimationRemove(sftpFadeAnimID(sessID))
@@ -271,18 +288,16 @@ func (c *Controller) fadeInSFTP(w *gui.Window, sessID string) {
 	if from >= 0.999 {
 		return
 	}
-	w.AnimationAdd(&gui.TweenAnimation{
-		AnimID:   sftpFadeAnimID(sessID),
-		From:     from,
-		To:       1,
-		Duration: layout.FadeDuration,
-		Easing:   layout.FadeEasing,
-		OnValue: func(v float32, win *gui.Window) {
-			if ss := gui.State[State](win).SFTP[sessID]; ss != nil {
-				ss.Fade = v
-			}
-		},
-	})
+	tweenSFTPOpacity(w, sftpFadeAnimID(sessID), from, 1, setSFTPFade(sessID), nil)
+}
+
+// setSFTPFade is the tween writer of the surface opacity.
+func setSFTPFade(sessID string) func(float32, *gui.Window) {
+	return func(v float32, win *gui.Window) {
+		if ss := gui.State[State](win).SFTP[sessID]; ss != nil {
+			ss.Fade = v
+		}
+	}
 }
 
 // placeSFTPFocus parks the keyboard for the current SFTP layout.
@@ -329,24 +344,25 @@ func (c *Controller) startSFTPFadeOut(w *gui.Window, st *State, sessID string) {
 		from = 1
 	}
 	s.Fade = from
+	tweenSFTPOpacity(w, sftpFadeAnimID(sessID), from, 0, setSFTPFade(sessID), func(win *gui.Window) {
+		if ss := gui.State[State](win).SFTP[sessID]; ss != nil {
+			ss.Fade = 0
+		}
+	})
+}
+
+// tweenSFTPOpacity runs one panel opacity tween. A running fade with the
+// same ID is replaced, so fades in opposite directions never stack.
+func tweenSFTPOpacity(w *gui.Window, animID string, from, to float32, onValue func(float32, *gui.Window), done func(*gui.Window)) {
+	w.AnimationRemove(animID)
 	w.AnimationAdd(&gui.TweenAnimation{
-		AnimID:   sftpFadeAnimID(sessID),
+		AnimID:   animID,
 		From:     from,
-		To:       0,
+		To:       to,
 		Duration: layout.FadeDuration,
 		Easing:   layout.FadeEasing,
-		OnValue: func(v float32, win *gui.Window) {
-			st := gui.State[State](win)
-			if ss := st.SFTP[sessID]; ss != nil {
-				ss.Fade = v
-			}
-		},
-		OnDone: func(win *gui.Window) {
-			st := gui.State[State](win)
-			if ss := st.SFTP[sessID]; ss != nil {
-				ss.Fade = 0
-			}
-		},
+		OnValue:  onValue,
+		OnDone:   done,
 	})
 }
 
@@ -678,15 +694,74 @@ func (c *Controller) SFTPToggleHiddenLocal(w *gui.Window, sessID string) {
 
 // SFTPToggleLocalPane collapses or expands the local file pane. When
 // collapsed the shell shows the remote pane beside the terminal; when
-// expanded SFTP stacks over the stage again. Focus follows the mode.
+// expanded SFTP stacks over the stage again. Expanding fades the local
+// pane in; collapsing fades it out first and flips the layout once the
+// fade lands, so the pane never blinks away. Focus follows the mode.
 func (c *Controller) SFTPToggleLocalPane(w *gui.Window, sessID string) {
 	st := gui.State[State](w)
 	s := st.SFTP[sessID]
 	if s == nil {
 		return
 	}
-	s.LocalCollapsed = !s.LocalCollapsed
-	c.placeSFTPFocus(w, st, sessID)
+	switch {
+	case s.LocalCollapsing:
+		// A second click mid-fade cancels the collapse and fades back
+		// from the opacity the pane already has, so cancelling does not
+		// blink.
+		c.fadeInSFTPLocalPane(w, sessID, s.LocalFade)
+	case s.LocalCollapsed:
+		s.LocalCollapsed = false
+		c.fadeInSFTPLocalPane(w, sessID, 0)
+		c.placeSFTPFocus(w, st, sessID)
+	default:
+		c.fadeOutSFTPLocalPane(w, sessID)
+	}
+}
+
+// fadeInSFTPLocalPane fades the local pane (and the transfer column) in
+// from the current opacity, so the dual-pane layout does not pop in fully
+// drawn.
+func (c *Controller) fadeInSFTPLocalPane(w *gui.Window, sessID string, from float32) {
+	s := gui.State[State](w).SFTP[sessID]
+	if s == nil {
+		return
+	}
+	s.LocalCollapsing = false
+	s.LocalFade = from
+	tweenSFTPOpacity(w, sftpLocalFadeAnimID(sessID), from, 1, setSFTPLocalFade(sessID), nil)
+}
+
+// fadeOutSFTPLocalPane fades the local pane out and collapses it once
+// the fade lands, mirroring the expand fade instead of a hard unmount.
+func (c *Controller) fadeOutSFTPLocalPane(w *gui.Window, sessID string) {
+	s := gui.State[State](w).SFTP[sessID]
+	if s == nil {
+		return
+	}
+	s.LocalCollapsing = true
+	tweenSFTPOpacity(w, sftpLocalFadeAnimID(sessID), s.LocalFade, 0, setSFTPLocalFade(sessID), func(win *gui.Window) {
+		st := gui.State[State](win)
+		ss := st.SFTP[sessID]
+		if ss == nil {
+			return
+		}
+		ss.settleLocalCollapse()
+		// Focus follows only while the panel still owns it: a close
+		// during the fade already parked it where the user asked.
+		if tab := st.TabBySessID(sessID); tab != nil && tab.SFTPOpen {
+			c.placeSFTPFocus(win, st, sessID)
+		}
+	})
+}
+
+// setSFTPLocalFade is the tween writer of the local pane opacity; one
+// writer keeps both fade directions in step.
+func setSFTPLocalFade(sessID string) func(float32, *gui.Window) {
+	return func(v float32, win *gui.Window) {
+		if ss := gui.State[State](win).SFTP[sessID]; ss != nil {
+			ss.LocalFade = v
+		}
+	}
 }
 
 // refreshAfterTransfer reloads both panes once a transfer ends.

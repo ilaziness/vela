@@ -200,21 +200,23 @@ func panelKey(ctx gui.EventCtx, ctrl *app.Controller, tab *app.Tab) {
 // panesRow lays out local | transfer column | remote, with a thin
 // separator on each side of the transfer column. When the local pane
 // is collapsed only the remote pane remains (shell places it beside
-// the terminal).
+// the terminal). Expanding the local pane fades it and the transfer
+// column in; the layout switch itself stays instant.
 func panesRow(w *gui.Window, ctrl *app.Controller, tab *app.Tab, s *app.SFTPState) gui.View {
 	if s.LocalCollapsed {
 		return paneView(w, ctrl, tab, s, true)
 	}
 	th := gui.CurrentTheme()
+	alpha := layout.FadeAlpha(w, app.SFTPLocalFadeAnimID(tab.SessID), s.LocalFade)
 	return gui.Row(layout.Flush(gui.ContainerCfg{
 		ID:      "sftp-panes",
 		Sizing:  gui.FillFill,
 		Spacing: gui.NoSpacing,
 		Content: []gui.View{
-			paneView(w, ctrl, tab, s, false),
-			vDivider(th),
-			transferColumn(ctrl, tab, s),
-			vDivider(th),
+			layout.Fade(alpha, gui.FillFill, paneView(w, ctrl, tab, s, false)),
+			vDivider("sftp-divider-left", th, alpha),
+			transferColumn(ctrl, tab, s, alpha),
+			vDivider("sftp-divider-right", th, alpha),
 			paneView(w, ctrl, tab, s, true),
 		},
 	}))
@@ -222,11 +224,15 @@ func panesRow(w *gui.Window, ctrl *app.Controller, tab *app.Tab, s *app.SFTPStat
 
 // vDivider is the 1px separator between a file pane and the transfer
 // column. ColorInterior reads clearly against the panel surface,
-// unlike the faint default border color.
-func vDivider(th gui.Theme) gui.View {
+// unlike the faint default border color. It fades with the local group:
+// its width lives on the container, so the fade goes through AmendLayout
+// rather than layout.Fade's wrapper.
+func vDivider(id string, th gui.Theme, alpha float32) gui.View {
 	return gui.Column(layout.Flush(gui.ContainerCfg{
-		Sizing: gui.FixedFill,
-		Width:  1,
-		Color:  th.ColorInterior,
+		ID:          id,
+		Sizing:      gui.FixedFill,
+		Width:       1,
+		Color:       th.ColorInterior,
+		AmendLayout: layout.FadeAmend(alpha),
 	}))
 }

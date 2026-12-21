@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-gui-org/go-gui/gui"
 
@@ -95,6 +96,8 @@ func TestPaneWidthsEqualAndStable(t *testing.T) {
 	}
 }
 
+// TestCollapsedLocalHidesLocalAndTransfer checks the collapsed layout
+// drops the local pane and the transfer column entirely.
 func TestCollapsedLocalHidesLocalAndTransfer(t *testing.T) {
 	const winW, winH = 1200, 800
 	w := gui.NewTestWindow(t, gui.WindowCfg{Width: winW, Height: winH, State: &app.State{}})
@@ -190,5 +193,83 @@ func TestPanelFlushInBothLayouts(t *testing.T) {
 					panel.Shape.Width, remote.Shape.Width)
 			}
 		}
+	}
+}
+
+// TestLocalPaneFadeIn checks the expanded local pane and transfer column
+// paint at the fade alpha while the fade runs, while the remote pane
+// stays opaque; once the fade is gone everything paints opaque.
+func TestLocalPaneFadeIn(t *testing.T) {
+	const winW, winH = 1200, 800
+	s := &app.SFTPState{
+		RemoteDir:      "/srv",
+		LocalDir:       "/home/u",
+		RemoteSelected: map[string]bool{},
+		LocalSelected:  map[string]bool{},
+		RemoteEntries: []sftp.FileInfo{
+			{Name: "a.txt", Mode: "-rw-r--r--", Size: 10, ModTime: "2024-01-02T03:04:05Z"},
+		},
+	}
+	w := gui.NewTestWindow(t, gui.WindowCfg{Width: winW, Height: winH, State: &app.State{}})
+	tab := &app.Tab{ID: "tab1", SessID: "sess1"}
+	render := func(win *gui.Window) gui.View {
+		return panesRow(win, &app.Controller{}, tab, s)
+	}
+	opacity := func(root *gui.Layout, id string) float32 {
+		t.Helper()
+		ly := findLayoutByID(root, id)
+		if ly == nil || ly.Shape == nil {
+			t.Fatalf("%s missing", id)
+		}
+		return ly.Shape.Opacity
+	}
+
+	root := w.TestRender(render)
+	if got := opacity(root, "sftp-pane-local"); got < 0.999 {
+		t.Fatalf("resting local pane opacity = %.2f, want opaque", got)
+	}
+	restW := findLayoutByID(root, "sftp-pane-local").Shape.Width
+
+	// A live fade at 0 (the tween writes LocalFade as it runs).
+	animID := app.SFTPLocalFadeAnimID(tab.SessID)
+	s.LocalFade = 0
+	w.AnimationAdd(&gui.TweenAnimation{
+		AnimID:   animID,
+		From:     0,
+		To:       1,
+		Duration: time.Hour,
+		OnValue:  func(v float32, _ *gui.Window) { s.LocalFade = v },
+	})
+	root = w.TestRender(render)
+	if got := opacity(root, "sftp-pane-local"); got > 0.001 {
+		t.Fatalf("fading local pane opacity = %.2f, want 0", got)
+	}
+	if got := opacity(root, "sftp-transfer-col"); got > 0.001 {
+		t.Fatalf("fading transfer column opacity = %.2f, want 0", got)
+	}
+	// The separators belong to the same group: leaving them bright draws
+	// two stray lines between transparent regions.
+	for _, id := range []string{"sftp-divider-left", "sftp-divider-right"} {
+		if got := opacity(root, id); got > 0.001 {
+			t.Fatalf("fading %s opacity = %.2f, want 0", id, got)
+		}
+	}
+	if got := opacity(root, "sftp-pane-remote"); got < 0.999 {
+		t.Fatalf("remote pane opacity = %.2f, want opaque during the local fade", got)
+	}
+	// The fade wrapper must not resize the pane: only the opacity changes,
+	// so the layout switch behind it is not visible as a width jump.
+	if pw := findLayoutByID(root, "sftp-pane-local").Shape.Width; pw != restW {
+		t.Fatalf("local pane width %.1f while fading, %.1f at rest", pw, restW)
+	}
+
+	w.AnimationRemove(animID)
+	s.LocalFade = 1
+	root = w.TestRender(render)
+	if got := opacity(root, "sftp-pane-local"); got < 0.999 {
+		t.Fatalf("local pane opacity after the fade = %.2f, want opaque", got)
+	}
+	if got := opacity(root, "sftp-divider-left"); got < 0.999 {
+		t.Fatalf("divider opacity after the fade = %.2f, want opaque", got)
 	}
 }

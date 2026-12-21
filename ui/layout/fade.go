@@ -89,12 +89,20 @@ func Fade(alpha float32, sizing gui.Sizing, content gui.View) gui.View {
 		return content
 	}
 	return gui.Column(Flush(gui.ContainerCfg{
-		Sizing:  sizing,
-		Content: []gui.View{content},
-		AmendLayout: func(ctx gui.EventCtx) {
-			FadeSubtree(ctx.Layout, alpha)
-		},
+		Sizing:      sizing,
+		Content:     []gui.View{content},
+		AmendLayout: FadeAmend(alpha),
 	}))
+}
+
+// FadeAmend is the AmendLayout of a view painted at alpha: use it on a
+// container whose own size must be kept (a fixed-width column), where
+// Fade's wrapper would change the layout.
+func FadeAmend(alpha float32) func(gui.EventCtx) {
+	if alpha >= 0.999 {
+		return nil
+	}
+	return func(ctx gui.EventCtx) { FadeSubtree(ctx.Layout, alpha) }
 }
 
 // FadeSubtree multiplies the opacity of layout and everything below it.

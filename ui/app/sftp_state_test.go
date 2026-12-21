@@ -11,6 +11,7 @@ import (
 	"github.com/ilaziness/vela/internal/sftp"
 	"github.com/ilaziness/vela/internal/termio"
 	"github.com/ilaziness/vela/internal/transfer"
+	"github.com/ilaziness/vela/ui/layout"
 	"github.com/ilaziness/vela/ui/protocol"
 	sshui "github.com/ilaziness/vela/ui/protocol/ssh"
 )
@@ -263,23 +264,97 @@ func TestSFTPToggleLocalPaneKeepsSession(t *testing.T) {
 		ActiveTab: "t1",
 		Tabs: []Tab{{
 			ID: "t1", Kind: TabSession, SessID: "s1", SFTPOpen: true,
+			Status: TabStatusConnected, Protocol: termio.ProtocolSSH,
 		}},
 		SFTP: map[string]*SFTPState{"s1": {RemoteDir: "/srv"}},
 	}
 	w := newTestWindow(t, st)
 	c := &Controller{logger: zap.NewNop()}
 	c.SetWindow(w)
+	// Collapsing fades the local pane out first, then flips the layout.
 	c.SFTPToggleLocalPane(w, "s1")
-	if !st.SFTP["s1"].LocalCollapsed || st.SFTP["s1"].RemoteDir != "/srv" {
-		t.Fatalf("collapse = %+v", st.SFTP["s1"])
+	s := st.SFTP["s1"]
+	if !s.LocalCollapsing || s.LocalCollapsed {
+		t.Fatalf("collapse should wait for the fade: collapsing=%v collapsed=%v",
+			s.LocalCollapsing, s.LocalCollapsed)
+	}
+	if !w.HasAnimation(SFTPLocalFadeAnimID("s1")) {
+		t.Fatal("collapsing should start the local pane fade")
+	}
+	w.TestStep(layout.FadeDuration * 2)
+	if s.LocalCollapsing || !s.LocalCollapsed || s.RemoteDir != "/srv" {
+		t.Fatalf("collapse did not land after the fade: %+v", s)
+	}
+	if w.HasAnimation(SFTPLocalFadeAnimID("s1")) {
+		t.Fatal("fade should be gone once the collapse landed")
+	}
+	if s.LocalFade != 1 {
+		t.Fatalf("local fade=%.2f after collapse, want 1", s.LocalFade)
 	}
 	c.OpenSFTP(w, "t1")
 	if !st.SFTP["s1"].LocalCollapsed || !st.Tabs[0].SFTPOpen {
 		t.Fatal("reopen cleared collapsed layout")
 	}
+	// Expanding fades the local pane back in instead of popping it.
 	c.SFTPToggleLocalPane(w, "s1")
 	if st.SFTP["s1"].LocalCollapsed {
 		t.Fatal("second toggle should expand")
+	}
+	if !w.HasAnimation(SFTPLocalFadeAnimID("s1")) {
+		t.Fatal("expanding should start the local pane fade")
+	}
+	if st.SFTP["s1"].LocalFade != 0 {
+		t.Fatalf("local fade=%.2f, want 0 so the pane fades in", st.SFTP["s1"].LocalFade)
+	}
+	w.TestStep(layout.FadeDuration * 2)
+	if st.SFTP["s1"].LocalFade != 1 {
+		t.Fatalf("local fade=%.2f after the expand fade, want 1", st.SFTP["s1"].LocalFade)
+	}
+	// A second click mid collapse-fade cancels it and fades back from the
+	// opacity the pane already has, so cancelling does not blink.
+	c.SFTPToggleLocalPane(w, "s1")
+	if !st.SFTP["s1"].LocalCollapsing {
+		t.Fatal("collapse should be pending after the next toggle")
+	}
+	w.TestStep(layout.FadeDuration / 2)
+	mid := st.SFTP["s1"].LocalFade
+	if mid <= 0 || mid >= 1 {
+		t.Fatalf("mid fade local fade=%.2f, want a partial value", mid)
+	}
+	c.SFTPToggleLocalPane(w, "s1")
+	if got := st.SFTP["s1"].LocalFade; got != mid {
+		t.Fatalf("cancel jumped the opacity %.2f -> %.2f", mid, got)
+	}
+	if st.SFTP["s1"].LocalCollapsing || st.SFTP["s1"].LocalCollapsed {
+		t.Fatal("cancel should keep the local pane expanded")
+	}
+	w.TestStep(layout.FadeDuration * 2)
+	if st.SFTP["s1"].LocalCollapsed || st.SFTP["s1"].LocalFade != 1 {
+		t.Fatalf("cancelled collapse landed: %+v", st.SFTP["s1"])
+	}
+	// Closing the panel mid fade still settles the collapse, and the
+	// landing must not take focus back from wherever the close put it.
+	c.SFTPToggleLocalPane(w, "s1")
+	if !st.SFTP["s1"].LocalCollapsing {
+		t.Fatal("collapse should be pending")
+	}
+	c.CloseSFTP(w, "t1")
+	w.TestStep(layout.FadeDuration * 2)
+	if !st.SFTP["s1"].LocalCollapsed {
+		t.Fatal("close during the fade should still settle the collapse")
+	}
+	if st.Tabs[0].SFTPOpen {
+		t.Fatal("panel should stay closed after the fade")
+	}
+	// A fade cut short by a close must not leave a frozen opacity behind:
+	// the next toggle would otherwise jump from 1 to that value.
+	c.OpenSFTP(w, "t1")
+	c.SFTPToggleLocalPane(w, "s1")
+	w.TestStep(layout.FadeDuration / 2)
+	c.CloseSFTP(w, "t1")
+	c.OpenSFTP(w, "t1")
+	if got := st.SFTP["s1"].LocalFade; got != 1 {
+		t.Fatalf("local fade=%.2f after reopening mid fade, want 1", got)
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	"github.com/ilaziness/vela/internal/sftp"
 	"github.com/ilaziness/vela/internal/termio"
 	"github.com/ilaziness/vela/ui/app"
+	"github.com/ilaziness/vela/ui/layout"
 	"github.com/ilaziness/vela/ui/shell"
 )
 
@@ -134,6 +135,71 @@ func TestSFTPCollapseLayout(t *testing.T) {
 	if d := remote.Shape.Width - collapsedRemoteW; d > 1 || d < -1 {
 		t.Fatalf("remote pane jumped %.1f on expand (collapsed=%.1f expanded=%.1f)",
 			d, collapsedRemoteW, remote.Shape.Width)
+	}
+}
+
+// TestSFTPCollapseWaitsForFadeOut checks collapsing fades the local pane
+// out before the layout switches to remote-only, so the pane never blinks
+// away while its neighbour keeps its position.
+func TestSFTPCollapseWaitsForFadeOut(t *testing.T) {
+	i18n.SetLanguage("en")
+	st := &app.State{
+		ActiveTab: "t1",
+		Tabs: []app.Tab{{
+			ID: "t1", Kind: app.TabSession, SessID: "s1",
+			Status: app.TabStatusConnected, Protocol: termio.ProtocolSSH,
+			SFTPOpen: true,
+			Panes: []app.Pane{{
+				SessID: "s1", Status: app.TabStatusConnected, Protocol: termio.ProtocolSSH,
+			}},
+		}},
+		SFTP: map[string]*app.SFTPState{
+			"s1": {
+				Status:         app.SFTPReady,
+				RemoteDir:      "/srv",
+				LocalDir:       "/home/u",
+				LocalFade:      1,
+				RemoteSelected: map[string]bool{},
+				LocalSelected:  map[string]bool{},
+				RemoteEntries: []sftp.FileInfo{
+					{Name: "a.txt", Mode: "-rw-r--r--", Size: 10, ModTime: "2024-01-02T03:04:05Z"},
+				},
+			},
+		},
+	}
+	w := gui.NewTestWindow(t, gui.WindowCfg{Width: 1400, Height: 800, State: st})
+	ctrl := &app.Controller{}
+	render := func(win *gui.Window) gui.View {
+		return shell.Root(win, ctrl, shell.Chrome{})
+	}
+	w.TestRender(render)
+
+	ctrl.SFTPToggleLocalPane(w, "s1")
+	// Halfway through the fade the pane is still mounted and dimmed.
+	w.TestStep(layout.FadeDuration / 2)
+	root := w.TestRender(nil)
+	local, ok := findID(root, "sftp-pane-local")
+	if !ok || local.Shape == nil {
+		t.Fatal("local pane unmounted before the collapse fade finished")
+	}
+	if got := local.Shape.Opacity; got < 0.2 || got > 0.8 {
+		t.Fatalf("mid fade local pane opacity = %.2f, want a partial fade", got)
+	} else {
+		t.Logf("mid fade local pane opacity = %.2f", got)
+	}
+	// Once the fade lands the collapsed layout takes over.
+	w.TestStep(layout.FadeDuration)
+	root = w.TestRender(nil)
+	if _, ok := findID(root, "sftp-pane-local"); ok {
+		t.Fatal("local pane still mounted after the collapse landed")
+	}
+	cell, cok := findID(root, "pane-cell-t1-0")
+	panel, pok := findID(root, app.SFTPPanelID)
+	if !cok || !pok || cell.Shape == nil || panel.Shape == nil {
+		t.Fatal("missing terminal cell or sftp panel after the collapse")
+	}
+	if panel.Shape.X < cell.Shape.X+cell.Shape.Width-2 {
+		t.Fatal("collapsed SFTP should sit beside the terminal")
 	}
 }
 

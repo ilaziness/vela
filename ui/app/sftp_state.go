@@ -75,6 +75,15 @@ type SFTPState struct {
 	// stacking over it.
 	LocalCollapsed bool
 
+	// LocalFade is the local pane opacity (0..1) while it fades in after
+	// being expanded again, or out before a collapse; at rest it is 1.
+	LocalFade float32
+
+	// LocalCollapsing marks a collapse fade in flight: the pane fades out
+	// first and LocalCollapsed flips once the fade lands, so a second
+	// toggle can cancel it.
+	LocalCollapsing bool
+
 	// Fade is the shell surface opacity (0..1). Close tweens it to 0
 	// while SFTPOpen is already false so A→B exclusivity is not a hard
 	// unmount cut; the shell keeps the cover/collapse tree mounted
@@ -104,6 +113,14 @@ const (
 	clipCut
 )
 
+// settleLocalCollapse lands a pending collapse: the pane stays hidden and
+// the next expand starts from transparent.
+func (s *SFTPState) settleLocalCollapse() {
+	s.LocalCollapsing = false
+	s.LocalCollapsed = true
+	s.LocalFade = 1
+}
+
 // HasClipboard reports whether the remote clipboard holds paths.
 func (s *SFTPState) HasClipboard() bool {
 	return s.ClipOp != clipNone && len(s.ClipPaths) > 0
@@ -120,6 +137,7 @@ func newSFTPState(ownerKey, localDir string) *SFTPState {
 		RemoteSelected: make(map[string]bool),
 		LocalInput:     localDir,
 		Fade:           1,
+		LocalFade:      1,
 	}
 }
 

@@ -213,12 +213,10 @@ func sftpSurface(w *gui.Window, ctrl *app.Controller, st *app.State, tab *app.Ta
 		}
 	}
 	cfg := flush(gui.ContainerCfg{
-		ID:      "sftp-surface",
-		Sizing:  gui.FillFill,
-		Content: []gui.View{sftpui.View(w, ctrl, tab)},
-		AmendLayout: func(ctx gui.EventCtx) {
-			layout.FadeSubtree(ctx.Layout, fade)
-		},
+		ID:          "sftp-surface",
+		Sizing:      gui.FillFill,
+		Content:     []gui.View{sftpui.View(w, ctrl, tab)},
+		AmendLayout: layout.FadeAmend(fade),
 	})
 	if collapsed {
 		// Hold the remote pane at its dual-pane width: the space the

@@ -16,13 +16,14 @@ const (
 // transferColumn is the narrow center column between the two panes:
 // left arrow downloads the remote selection, right arrow uploads the
 // local selection. Each button only enables while its pane has a
-// selection.
-func transferColumn(ctrl *app.Controller, tab *app.Tab, s *app.SFTPState) gui.View {
+// selection. alpha fades the column along with the local pane when the
+// dual-pane layout is expanded again.
+func transferColumn(ctrl *app.Controller, tab *app.Tab, s *app.SFTPState, alpha float32) gui.View {
 	th := gui.CurrentTheme()
 	sessID := tab.SessID
 	canDown := len(s.RemoteSelected) > 0
 	canUp := len(s.LocalSelected) > 0
-	return gui.Column(layout.Flush(gui.ContainerCfg{
+	cfg := layout.Flush(gui.ContainerCfg{
 		ID:      "sftp-transfer-col",
 		Sizing:  gui.FixedFill,
 		Width:   transferColWidth,
@@ -40,5 +41,7 @@ func transferColumn(ctrl *app.Controller, tab *app.Tab, s *app.SFTPState) gui.Vi
 				ctrl.SFTPUploadSelected(ctx.Window, sessID)
 			}),
 		},
-	}))
+		AmendLayout: layout.FadeAmend(alpha),
+	})
+	return gui.Column(cfg)
 }
