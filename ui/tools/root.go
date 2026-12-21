@@ -27,18 +27,10 @@ func Root(w *gui.Window, d *Deps) gui.View {
 	navBtns := make([]gui.View, 0, len(catalog))
 	for _, tool := range catalog {
 		id := tool.ID
-		active := st.ActiveID == id
-		bg := gui.Color{}
-		if active {
-			bg = th.ColorActive
-		}
 		glyph := iconGlyph(tool.Icon)
-		navBtns = append(navBtns, gui.Button(gui.ButtonCfg{
-			ID:      "tools-nav-" + id,
-			Variant: gui.ButtonGhost,
-			Sizing:  gui.FillFit,
-			Color:   bg,
-			HAlign:  gui.Some(gui.HAlignStart),
+		navBtns = append(navBtns, layout.NavButton(layout.NavButtonCfg{
+			ID:     "tools-nav-" + id,
+			Active: st.ActiveID == id,
 			Content: []gui.View{
 				gui.Row(layout.Flush(gui.ContainerCfg{
 					Sizing:  gui.FillFit,

@@ -61,6 +61,10 @@ func TestLeftMenuSwitchFadesPanel(t *testing.T) {
 	if err := win.TestClick(nav[0]); err != nil {
 		t.Fatal(err)
 	}
+	// The menu is a pure mouse target: a focused row would keep a blue ring.
+	if win.FocusID() == nav[0] {
+		t.Fatal("nav item took focus; the clicked row keeps a focus ring")
+	}
 	if st.ActiveID != "timestamp" {
 		t.Fatalf("ActiveID = %q, want timestamp", st.ActiveID)
 	}

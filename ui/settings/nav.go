@@ -60,18 +60,10 @@ func Root(w *gui.Window, d *Deps) gui.View {
 	navBtns := make([]gui.View, 0, len(navItems))
 	for _, it := range navItems {
 		id, labelKey := it.id, it.key
-		active := st.ActiveNav == id
-		bg := gui.Color{}
-		if active {
-			bg = th.ColorActive
-		}
-		navBtns = append(navBtns, gui.Button(gui.ButtonCfg{
-			ID:      "settings-nav-" + id,
-			Variant: gui.ButtonGhost,
-			Sizing:  gui.FillFit,
-			Color:   bg,
-			Label:   i18n.T(labelKey),
-			HAlign:  gui.Some(gui.HAlignStart),
+		navBtns = append(navBtns, layout.NavButton(layout.NavButtonCfg{
+			ID:     "settings-nav-" + id,
+			Active: st.ActiveNav == id,
+			Label:  i18n.T(labelKey),
 			OnClick: func(ctx gui.EventCtx) {
 				ctx.Consume()
 				s := gui.State[State](ctx.Window)
