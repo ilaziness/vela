@@ -41,6 +41,12 @@ type windowStateSaver struct {
 
 const windowStateDebounce = 400 * time.Millisecond
 
+// 主窗口最小尺寸：保证图标轨 + 侧栏 + 主区仍可用，用户无法继续拖小。
+const (
+	mainWindowMinWidth  = 1000
+	mainWindowMinHeight = 640
+)
+
 // schedule saves after the resize burst ends. Both callers run on the
 // UI thread, so the timer field needs no lock.
 func (s *windowStateSaver) schedule(w *gui.Window) {
@@ -139,11 +145,16 @@ func newWindowDeps(rt *app.Runtime, guiApp *gui.App) *windowDeps {
 func newMainWindow(rt *app.Runtime, d *windowDeps) *gui.Window {
 	saved := rt.Store.Window()
 	width, height := saved.EffectiveSize()
+	// 旧存档可能小于新的下限，启动时先抬到最小值。
+	width = max(width, mainWindowMinWidth)
+	height = max(height, mainWindowMinHeight)
 	saver := &windowStateSaver{store: rt.Store, logger: rt.Logger}
 	return gui.NewWindow(gui.WindowCfg{
 		Title:       "Vela",
 		Width:       width,
 		Height:      height,
+		MinWidth:    mainWindowMinWidth,
+		MinHeight:   mainWindowMinHeight,
 		IconPNG:     appIconPNG,
 		State:       &app.State{},
 		Decorations: chrome.Decoration(rt.Store.Config.General.Frameless),
