@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -89,15 +90,15 @@ func ParseInspect(out string) (Inspect, error) {
 }
 
 type inspectObj struct {
-	ID      string `json:"Id"`
-	Name    string `json:"Name"`
-	Created string `json:"Created"`
-	Path    string `json:"Path"`
-	Args    []string
+	ID      string      `json:"Id"`
+	Name    string      `json:"Name"`
+	Created string      `json:"Created"`
+	Path    string      `json:"Path"`
+	Args    flexStrings `json:"Args"`
 	Config  *struct {
-		Image      string   `json:"Image"`
-		Cmd        []string `json:"Cmd"`
-		Entrypoint []string `json:"Entrypoint"`
+		Image      string      `json:"Image"`
+		Cmd        flexStrings `json:"Cmd"`
+		Entrypoint flexStrings `json:"Entrypoint"`
 	} `json:"Config"`
 	State *struct {
 		Status string `json:"Status"`
@@ -124,6 +125,37 @@ type inspectPortBinding struct {
 	HostPort string `json:"HostPort"`
 }
 
+// flexStrings accepts both a JSON string and an array of strings. Docker
+// emits arrays, while Podman 4.x emits Config.Entrypoint as a string;
+// rejecting it would break the whole inspect payload.
+type flexStrings []string
+
+func (f *flexStrings) UnmarshalJSON(data []byte) error {
+	raw := bytes.TrimSpace(data)
+	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
+		*f = nil
+		return nil
+	}
+	if raw[0] == '"' {
+		var s string
+		if err := json.Unmarshal(raw, &s); err != nil {
+			return err
+		}
+		if s == "" {
+			*f = nil
+		} else {
+			*f = []string{s}
+		}
+		return nil
+	}
+	var list []string
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return err
+	}
+	*f = list
+	return nil
+}
+
 func (o inspectObj) toInspect() Inspect {
 	ins := Inspect{
 		ID:      o.ID,
@@ -132,10 +164,10 @@ func (o inspectObj) toInspect() Inspect {
 	}
 	if o.Config != nil {
 		ins.Image = o.Config.Image
-		ins.Command = joinCmd(o.Config.Entrypoint, o.Config.Cmd)
+		ins.Command = joinCmd([]string(o.Config.Entrypoint), []string(o.Config.Cmd))
 	}
 	if ins.Command == "" {
-		ins.Command = joinCmd(nil, append([]string{o.Path}, o.Args...))
+		ins.Command = joinCmd([]string{o.Path}, []string(o.Args))
 	}
 	if o.State != nil {
 		ins.Status = o.State.Status

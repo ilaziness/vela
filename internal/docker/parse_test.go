@@ -91,6 +91,75 @@ func TestParseInspect(t *testing.T) {
 	}
 }
 
+func TestParseInspectPodmanStringEntrypoint(t *testing.T) {
+	raw := `[{
+		"Id": "podman1",
+		"Name": "/mariadb",
+		"Path": "docker-entrypoint.sh",
+		"Args": ["mariadbd"],
+		"Config": {
+			"Image": "docker.io/library/mariadb:latest",
+			"Cmd": ["mariadbd"],
+			"Entrypoint": "docker-entrypoint.sh"
+		},
+		"State": {"Status": "running"},
+		"HostConfig": {"RestartPolicy": {"Name": "always"}},
+		"NetworkSettings": {"Ports": {}, "Networks": {"podman": {}}}
+	}]`
+	ins, err := ParseInspect(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ins.Command != "docker-entrypoint.sh mariadbd" {
+		t.Fatalf("command=%q", ins.Command)
+	}
+	if ins.Image != "docker.io/library/mariadb:latest" || ins.RestartPolicy != "always" {
+		t.Fatalf("inspect=%+v", ins)
+	}
+}
+
+func TestParseInspectSingleObjectFlexibleFields(t *testing.T) {
+	raw := `{
+		"Id": "podman2",
+		"Name": "/app",
+		"Config": {
+			"Image": "app:1",
+			"Cmd": "run --port 8080",
+			"Entrypoint": ["/bin/sh", "-c"]
+		},
+		"State": {"Status": "exited"}
+	}`
+	ins, err := ParseInspect(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ins.Command != "/bin/sh -c run --port 8080" {
+		t.Fatalf("command=%q", ins.Command)
+	}
+	if ins.Status != "exited" {
+		t.Fatalf("status=%q", ins.Status)
+	}
+}
+
+func TestParseInspectPodmanEmptyEntrypoint(t *testing.T) {
+	raw := `[{
+		"Id": "podman3",
+		"Name": "/worker",
+		"Config": {
+			"Image": "worker:1",
+			"Cmd": ["worker", "--serve"],
+			"Entrypoint": ""
+		}
+	}]`
+	ins, err := ParseInspect(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ins.Command != "worker --serve" {
+		t.Fatalf("command=%q", ins.Command)
+	}
+}
+
 func TestValidateRejectsShellMeta(t *testing.T) {
 	for _, id := range []string{"", "a b", "a;b", "a$(x)", "a`x`", `a'b`} {
 		if err := ValidateContainerID(id); err == nil {
