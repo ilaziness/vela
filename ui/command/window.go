@@ -42,6 +42,7 @@ func Open(d *Deps) {
 		State:       &State{Frameless: frameless},
 		Decorations: chrome.Decoration(frameless),
 		OnInit: func(w *gui.Window) {
+			chrome.Center(w)
 			mu.Lock()
 			cmdWin = w
 			opening = false

@@ -3,11 +3,13 @@ module github.com/ilaziness/vela
 go 1.27.3
 
 require (
+	github.com/ebitengine/purego v0.11.3
 	github.com/firebase/genkit/go v1.14.0
 	github.com/go-gui-org/go-charts v0.37.0
 	github.com/go-gui-org/go-gui v0.101.1-0.20261217005958-cc218cfcf9ae
 	github.com/go-gui-org/go-term v0.21.0
 	github.com/google/dotprompt/go v0.0.0-20261118215426-97751971e864
+	github.com/jezek/xgb v1.3.1
 	github.com/lestrrat-go/file-rotatelogs v2.4.0+incompatible
 	github.com/mark3labs/mcp-go v1.7.0
 	github.com/minio/minio-go/v7 v7.4.1
@@ -43,7 +45,6 @@ require (
 	github.com/dlclark/regexp2 v1.11.5 // indirect
 	github.com/dlclark/regexp2/v2 v2.14.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
-	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/go-gui-org/go-glyph v1.31.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
@@ -60,7 +61,6 @@ require (
 	github.com/googleapis/gax-go/v2 v2.24.1 // indirect
 	github.com/gorilla/websocket v1.5.3 // indirect
 	github.com/invopop/jsonschema v0.14.0 // indirect
-	github.com/jezek/xgb v1.3.1 // indirect
 	github.com/jonboulle/clockwork v0.5.0 // indirect
 	github.com/klauspost/compress v1.19.2 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.0 // indirect

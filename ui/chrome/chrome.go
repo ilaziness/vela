@@ -12,6 +12,10 @@ import (
 	"time"
 
 	"github.com/go-gui-org/go-gui/gui"
+	"go.uber.org/zap"
+
+	"github.com/ilaziness/vela/internal/applog"
+	"github.com/ilaziness/vela/internal/system"
 )
 
 // Decoration maps the frameless setting to the WindowCfg.Decorations
@@ -23,6 +27,31 @@ func Decoration(frameless bool) gui.WindowDecoration {
 		return gui.DecorationNone
 	}
 	return gui.DecorationDefault
+}
+
+// Center moves the window to the center of the primary screen's work
+// area. Secondary windows come from App.OpenWindow, which offers no
+// hook before the backend shows the window, so this runs in OnInit. The
+// same holds for the main window: the backend applies SetPosition from
+// its message pump, so the move lands after the window is on screen and
+// the window can show at the system default position for a moment.
+func Center(w *gui.Window) {
+	if w == nil {
+		return
+	}
+	width, height := w.WindowSize()
+	if width <= 0 || height <= 0 {
+		// No layout pass yet (the main window calls this before the
+		// backend attaches), so fall back to the configured size.
+		width, height = w.Config.Width, w.Config.Height
+	}
+	x, y, ok := system.CenterOnPrimaryScreen(width, height)
+	if !ok {
+		applog.L().Debug("window centering skipped")
+		return
+	}
+	w.SetPosition(x, y)
+	applog.L().Debug("center window", zap.Int("x", x), zap.Int("y", y))
 }
 
 const (

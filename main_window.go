@@ -149,7 +149,7 @@ func newMainWindow(rt *app.Runtime, d *windowDeps) *gui.Window {
 	width = max(width, mainWindowMinWidth)
 	height = max(height, mainWindowMinHeight)
 	saver := &windowStateSaver{store: rt.Store, logger: rt.Logger}
-	return gui.NewWindow(gui.WindowCfg{
+	win := gui.NewWindow(gui.WindowCfg{
 		Title:       "Vela",
 		Width:       width,
 		Height:      height,
@@ -222,6 +222,12 @@ func newMainWindow(rt *app.Runtime, d *windowDeps) *gui.Window {
 			w.Close()
 		},
 	})
+	// go-gui 建窗不给位置（无边框时贴左上角），这里按主屏工作区居中重摆。
+	// 定位请求由后端消息泵落地，因此不保证在窗口显示前生效。
+	if !saved.Maximised {
+		chrome.Center(win)
+	}
+	return win
 }
 
 func startUpdateCheck(w *gui.Window, rt *app.Runtime, d *update.Deps) {
