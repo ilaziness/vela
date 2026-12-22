@@ -735,11 +735,11 @@ func toolStatusText(th gui.Theme, s model.ToolStatus) (string, gui.TextStyle) {
 	case model.ToolAwaiting:
 		return i18n.T("ai.chat.state.awaiting_approval"), th.TextStyleSecondary
 	case model.ToolSuccess:
-		return i18n.T("ai.chat.state.done"), th.TextStyleSecondary
+		return i18n.T("ai.chat.state.done"), th.TextStyleSuccess
 	case model.ToolError:
 		return i18n.T("ai.chat.state.failed"), th.TextStyleError
 	case model.ToolDenied:
-		return i18n.T("ai.chat.state.denied"), th.TextStyleSecondary
+		return i18n.T("ai.chat.state.denied"), th.TextStyleWarning
 	default:
 		return i18n.T("ai.chat.state.running"), th.TextStyleSecondary
 	}
