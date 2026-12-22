@@ -177,6 +177,8 @@ type Tracker struct {
 	err             error
 	lastSampleBytes int64
 	lastSampleTime  time.Time
+	emitMu          sync.Mutex
+	finished        bool
 }
 
 func (t *Tracker) ID() string           { return t.id }
@@ -271,15 +273,29 @@ func (t *Tracker) data(rate float64, done bool, err error) ProgressData {
 	return p
 }
 
+// emitProgress serializes callbacks so a ticker sample already in flight
+// cannot be delivered after the final done update.
+func (t *Tracker) emitProgress(done bool, err error) {
+	t.emitMu.Lock()
+	defer t.emitMu.Unlock()
+	if t.finished {
+		return
+	}
+	if done {
+		t.finished = true
+	}
+	t.reg.emit(t.data(t.bytesPerSec(), done, err))
+}
+
 func (t *Tracker) startProgress() {
-	t.reg.emit(t.data(t.bytesPerSec(), false, nil))
+	t.emitProgress(false, nil)
 	t.ticker = time.NewTicker(500 * time.Millisecond)
 	go func() {
 		defer t.ticker.Stop()
 		for {
 			select {
 			case <-t.ticker.C:
-				t.reg.emit(t.data(t.bytesPerSec(), false, nil))
+				t.emitProgress(false, nil)
 			case <-t.done:
 				return
 			}
@@ -296,7 +312,7 @@ func (t *Tracker) Stop(err error) {
 			t.ticker.Stop()
 		}
 		close(t.done)
-		t.reg.emit(t.data(t.bytesPerSec(), true, err))
+		t.emitProgress(true, err)
 		t.reg.remove(t.id)
 	})
 }

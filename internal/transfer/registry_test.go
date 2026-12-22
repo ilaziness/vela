@@ -67,3 +67,17 @@ func TestTrackerStopRecordsErrorAndWait(t *testing.T) {
 		t.Fatalf("Wait()=%v, want %v", got, want)
 	}
 }
+
+func TestTrackerDropsProgressAfterDone(t *testing.T) {
+	var events []bool
+	r := NewRegistry(func(p ProgressData) { events = append(events, p.Done) })
+	tr := &Tracker{reg: r}
+
+	tr.emitProgress(false, nil)
+	tr.emitProgress(true, nil)
+	tr.emitProgress(false, nil)
+
+	if len(events) != 2 || events[0] || !events[1] {
+		t.Fatalf("events = %v, want [false true]", events)
+	}
+}
