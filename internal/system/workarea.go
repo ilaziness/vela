@@ -8,7 +8,8 @@ import (
 )
 
 // 启动居中：go-gui 建窗时不给位置（Windows 用 CW_USEDEFAULT、无边框时贴左上角，
-// macOS/X11 落在 (0,0)），这里按主屏工作区自行算居中坐标，交给 Window.SetPosition。
+// macOS 落在 (0,0)），这里按主屏工作区自行算居中坐标，交给 Window.SetPosition。
+// Linux 上 SetPosition 会先按默认位置显示再跳转，视觉上会闪一下，因此不做居中。
 
 const deviceScaleEnv = "GOGUI_DEVICE_SCALE"
 
