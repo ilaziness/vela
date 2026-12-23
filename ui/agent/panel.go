@@ -398,7 +398,7 @@ func messageView(w *gui.Window, ctrl *app.Controller, st *app.State, chat *model
 
 	bubbleColor := th.ColorInterior
 	avatarBg := th.ColorActive
-	avatarIcon := icons.RobotIcon(icons.RobotIconCfg{
+	avatarIcon := icons.BotIcon(icons.RailIconCfg{
 		Size:  th.TextStyleIconSmall.Size,
 		Color: th.TextStyleIconSmall.Color,
 	})

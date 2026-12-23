@@ -15,8 +15,9 @@ type DockerIconCfg struct {
 	Color gui.Color
 }
 
-// DockerIcon paints the embedded Docker logo SVG. Feather has no Docker
-// glyph; Color recolors the monochrome fill to match the theme.
+// DockerIcon paints the embedded Simple Icons Docker logo SVG (v16.41.0).
+// Feather has no Docker glyph; Color recolors the monochrome fill to match
+// the theme.
 func DockerIcon(cfg DockerIconCfg) gui.View {
 	return svgIcon(dockerSVG, cfg.Size, cfg.Color)
 }

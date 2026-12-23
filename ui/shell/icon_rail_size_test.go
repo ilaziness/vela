@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/go-gui-org/go-gui/gui"
+	"github.com/go-gui-org/go-gui/gui/svg"
 
 	"github.com/ilaziness/vela/ui/app"
 	"github.com/ilaziness/vela/ui/shell"
@@ -16,6 +17,7 @@ func TestIconRailButtonGeometry(t *testing.T) {
 		Height: 600,
 		State:  &app.State{},
 	})
+	w.SetSvgParser(svg.New())
 	root := w.TestRender(func(win *gui.Window) gui.View {
 		return shell.Root(win, &app.Controller{}, shell.Chrome{})
 	})
@@ -28,7 +30,7 @@ func TestIconRailButtonGeometry(t *testing.T) {
 		t.Fatalf("rail width = %v, want 30", rail.Shape.Width)
 	}
 
-	for _, id := range []string{"rail-quick-connect", "rail-bookmarks", "rail-tools", "rail-settings"} {
+	for _, id := range []string{"rail-quick-connect", "rail-bookmarks", "rail-agent", "rail-backup", "rail-tools", "rail-command", "rail-settings"} {
 		cell, ok := findID(root, id)
 		if !ok || cell.Shape == nil {
 			t.Fatalf("missing %s", id)

@@ -32,8 +32,9 @@ const (
 // performance / tunnel / transfer stay SSH-only.
 func TabRail(ctrl *app.Controller, tab *app.Tab) gui.View {
 	th := gui.CurrentTheme()
+	iconCfg := icons.RailIconCfg{Size: th.TextStyleIconLarge.Size, Color: th.TextStyleIconLarge.Color}
 
-	commandsBtn := toolBtn(toolCommands, gui.IconCode, i18n.T("shell.tools.commands"), th, tab.CommandsOpen, func(ctx gui.EventCtx) {
+	commandsBtn := toolViewBtn(toolCommands, icons.CommandsIcon(iconCfg), i18n.T("shell.tools.commands"), th, tab.CommandsOpen, func(ctx gui.EventCtx) {
 		ctx.Consume()
 		ctrl.TogglePanel(ctx.Window, tab.ID, app.PanelCommands)
 	})
@@ -42,7 +43,7 @@ func TabRail(ctrl *app.Controller, tab *app.Tab) gui.View {
 	// tabs keep the slot empty rather than showing a dead button.
 	var sftpBtn gui.View
 	if app.SFTPControls(tab) {
-		sftpBtn = toolBtn(toolSFTP, gui.IconFolderOpen, i18n.T("shell.tools.sftp"), th, tab.SFTPOpen, func(ctx gui.EventCtx) {
+		sftpBtn = toolViewBtn(toolSFTP, icons.SFTPIcon(iconCfg), i18n.T("shell.tools.sftp"), th, tab.SFTPOpen, func(ctx gui.EventCtx) {
 			ctx.Consume()
 			ctrl.ToggleSFTP(ctx.Window, tab.ID)
 		})
@@ -54,15 +55,15 @@ func TabRail(ctrl *app.Controller, tab *app.Tab) gui.View {
 		// Right tools (incl. SFTP) are mutually exclusive via TogglePanel /
 		// ToggleSFTP — opening one closes the others.
 		sshTools = []gui.View{
-			toolBtn(toolPerf, gui.IconActivity, i18n.T("shell.tools.perf"), th, tab.PerfOpen, func(ctx gui.EventCtx) {
+			toolViewBtn(toolPerf, icons.PerfIcon(iconCfg), i18n.T("shell.tools.perf"), th, tab.PerfOpen, func(ctx gui.EventCtx) {
 				ctx.Consume()
 				ctrl.TogglePanel(ctx.Window, tab.ID, app.PanelPerf)
 			}),
-			toolBtn(toolTunnel, gui.IconPlug, i18n.T("shell.tools.tunnel"), th, tab.TunnelOpen, func(ctx gui.EventCtx) {
+			toolViewBtn(toolTunnel, icons.TunnelIcon(iconCfg), i18n.T("shell.tools.tunnel"), th, tab.TunnelOpen, func(ctx gui.EventCtx) {
 				ctx.Consume()
 				ctrl.TogglePanel(ctx.Window, tab.ID, app.PanelTunnel)
 			}),
-			toolBtn(toolTransfer, gui.IconListTask, i18n.T("shell.tools.transfer"), th, tab.TransferOpen, func(ctx gui.EventCtx) {
+			toolViewBtn(toolTransfer, icons.TransferIcon(iconCfg), i18n.T("shell.tools.transfer"), th, tab.TransferOpen, func(ctx gui.EventCtx) {
 				ctx.Consume()
 				ctrl.TogglePanel(ctx.Window, tab.ID, app.PanelTransfer)
 			}),
@@ -103,20 +104,8 @@ func TabRail(ctrl *app.Controller, tab *app.Tab) gui.View {
 	}))
 }
 
-// toolBtn mirrors shell.railBtn; the hover tip floats to the left
-// because this rail hugs the window's right edge.
-func toolBtn(
-	id, glyph, tip string,
-	th gui.Theme,
-	active bool,
-	onClick func(gui.EventCtx),
-) gui.View {
-	return toolViewBtn(id,
-		gui.Text(gui.TextCfg{Text: glyph, TextStyle: th.TextStyleIconLarge}),
-		tip, th, active, onClick)
-}
-
-// toolViewBtn is toolBtn for an icon the glyph face cannot express.
+// toolViewBtn builds a tool-rail button whose hover tip floats to the
+// left because this rail hugs the window's right edge.
 func toolViewBtn(
 	id string,
 	icon gui.View,

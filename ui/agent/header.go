@@ -63,7 +63,7 @@ func header(w *gui.Window, ctrl *app.Controller, st *app.State) gui.View {
 				VAlign:  gui.VAlignMiddle,
 				Spacing: gui.SpacingTight,
 				Content: []gui.View{
-					icons.RobotIcon(icons.RobotIconCfg{
+					icons.BotIcon(icons.RailIconCfg{
 						Size:  th.TextStyleIconSmall.Size,
 						Color: th.TextStyleIconSmall.Color,
 					}),

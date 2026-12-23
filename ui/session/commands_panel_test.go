@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/go-gui-org/go-gui/gui"
+	"github.com/go-gui-org/go-gui/gui/svg"
 
 	"github.com/ilaziness/vela/internal/command"
 	"github.com/ilaziness/vela/internal/i18n"
@@ -68,6 +69,7 @@ func TestCommandsPanelGeometry(t *testing.T) {
 	}
 	ctrl := &app.Controller{}
 	w := gui.NewTestWindow(t, gui.WindowCfg{Width: 900, Height: 600})
+	w.SetSvgParser(svg.New())
 	root := w.TestRender(func(win *gui.Window) gui.View {
 		return gui.Row(gui.ContainerCfg{
 			Sizing: gui.FillFill,

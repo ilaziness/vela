@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/go-gui-org/go-gui/gui"
+	"github.com/go-gui-org/go-gui/gui/svg"
 
 	"github.com/ilaziness/vela/internal/i18n"
 	"github.com/ilaziness/vela/internal/termio"
@@ -32,6 +33,7 @@ func TestConnectedSessionShowsToolRail(t *testing.T) {
 			Height: 700,
 			State:  st,
 		})
+		w.SetSvgParser(svg.New())
 		root := w.TestRender(func(win *gui.Window) gui.View {
 			return shell.Root(win, &app.Controller{}, shell.Chrome{})
 		})
