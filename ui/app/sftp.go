@@ -88,6 +88,9 @@ func (c *Controller) OnTransferProgress(p transfer.ProgressData) {
 		c.mu.Lock()
 		c.transfers[p.SessionID] = transferUpsert(c.transfers[p.SessionID], p)
 		c.mu.Unlock()
+		// The panel reads TransferSnapshot during View generation, so a
+		// layout refresh is required for the new percent/rate to show.
+		w.InvalidateLayout()
 		if p.Done {
 			c.refreshAfterTransfer(w, p.SessionID)
 		}
@@ -382,6 +385,7 @@ func (c *Controller) initSFTP(w *gui.Window, sessID, ownerKey string) {
 			}
 			s.Status = SFTPError
 			s.Err = errtext.Text(err)
+			w.InvalidateLayout()
 		})
 		return
 	}
@@ -477,6 +481,7 @@ func (c *Controller) refreshRemote(w *gui.Window, sessID, dir string) {
 					s.Status = SFTPError
 				}
 				c.toast(gui.ToastError, "", errtext.Text(err))
+				w.InvalidateLayout()
 				return
 			}
 			sortRemoteEntries(files)
@@ -488,6 +493,7 @@ func (c *Controller) refreshRemote(w *gui.Window, sessID, dir string) {
 				s.Status = SFTPReady
 				s.RemoteReady = true
 			}
+			w.InvalidateLayout()
 		})
 	}()
 }
@@ -515,6 +521,7 @@ func (c *Controller) refreshLocal(w *gui.Window, sessID, dir string) {
 			s.LocalNav = ""
 			if err != nil {
 				c.toast(gui.ToastError, "", errtext.Text(err))
+				w.InvalidateLayout()
 				return
 			}
 			s.LocalDir = listing.Dir
@@ -531,6 +538,7 @@ func (c *Controller) refreshLocal(w *gui.Window, sessID, dir string) {
 					c.logger.Warn("persist sftp local dir failed", zap.Error(err))
 				}
 			}
+			w.InvalidateLayout()
 		})
 	}()
 }
@@ -893,6 +901,7 @@ func (c *Controller) SFTPUploadLocalPaths(w *gui.Window, sessID string, localPat
 		conflicts, err := mgr.UploadConflicts(sessID, remoteDir, localPaths)
 		w.QueueCommand(func(w *gui.Window) {
 			c.clearPaneBusy(w, sessID, true)
+			w.InvalidateLayout()
 			st := gui.State[State](w)
 			s := st.SFTP[sessID]
 			if s == nil {
@@ -997,6 +1006,7 @@ func (c *Controller) downloadRemotePathsTo(w *gui.Window, sessID string, remoteP
 		conflicts, err := mgr.DownloadConflicts(sessID, localDir, remotePaths)
 		w.QueueCommand(func(w *gui.Window) {
 			c.clearPaneBusy(w, sessID, false)
+			w.InvalidateLayout()
 			st := gui.State[State](w)
 			s := st.SFTP[sessID]
 			if s == nil {
@@ -1118,6 +1128,7 @@ func (c *Controller) SFTPDeleteRemote(w *gui.Window, sessID string, remotePaths 
 						c.toast(gui.ToastError, "", errtext.Text(err))
 					}
 					c.SFTPRefreshRemote(w, sessID)
+					w.InvalidateLayout()
 				})
 			}()
 		},
@@ -1182,6 +1193,7 @@ func (c *Controller) refreshTransfers(w *gui.Window, sessID string) {
 				}
 			}
 			c.mu.Unlock()
+			w.InvalidateLayout()
 		})
 	}()
 }
@@ -1225,6 +1237,7 @@ func (c *Controller) SFTPDismissTransfer(w *gui.Window, sessID, id string) {
 	c.mu.Lock()
 	c.transfers[sessID] = transferRemove(c.transfers[sessID], id)
 	c.mu.Unlock()
+	w.InvalidateLayout()
 	go func() {
 		if err := mgr.DismissTransfer(id); err != nil {
 			c.logger.Warn("dismiss transfer failed", zap.String("id", id), zap.Error(err))
@@ -1254,6 +1267,7 @@ func (c *Controller) SFTPClearFinished(w *gui.Window, sessID string, onlyFailed 
 	}
 	c.transfers[sessID] = kept
 	c.mu.Unlock()
+	w.InvalidateLayout()
 	go func() {
 		for _, id := range ids {
 			if err := mgr.DismissTransfer(id); err != nil {

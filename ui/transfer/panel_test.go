@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gui-org/go-gui/gui"
 	"github.com/go-gui-org/go-gui/gui/backend/soft"
+	"go.uber.org/zap"
 
 	"github.com/ilaziness/vela/internal/i18n"
 	"github.com/ilaziness/vela/internal/transfer"
@@ -113,6 +114,47 @@ func TestTransferRowProgressBarWidth(t *testing.T) {
 	if bar.Shape.Width < row.Shape.Width*0.9 {
 		t.Fatalf("progress bar too narrow: bar=%.1f row=%.1f", bar.Shape.Width, row.Shape.Width)
 	}
+}
+
+func TestTransferProgressRequestsFrame(t *testing.T) {
+	i18n.SetLanguage(i18n.LangZhCN)
+
+	st := &app.State{
+		ActiveTab: "tab1",
+		Tabs:      []app.Tab{{ID: "tab1", Kind: app.TabSession, SessID: "sess1"}},
+	}
+	tab := st.TabByID("tab1")
+	ctrl := app.NewController(nil, nil, zap.NewNop())
+
+	win := gui.NewTestWindow(t, gui.WindowCfg{
+		Width:  400,
+		Height: 240,
+		State:  st,
+		OnInit: func(w *gui.Window) {
+			ctrl.SetWindow(w)
+			w.SetView(func(w *gui.Window) gui.View {
+				return TransferPanel(ctrl, tab)
+			})
+		},
+	})
+	win.TestRender(nil)
+
+	ctrl.OnTransferProgress(transfer.ProgressData{
+		ID:           "t1",
+		SessionID:    "sess1",
+		TransferType: transfer.TypeDownload,
+		RemoteFile:   "/remote/file.bin",
+		LocalFile:    "/local/file.bin",
+		TotalSize:    100,
+		Transferred:  25,
+		Rate:         1024,
+	})
+	if !win.TestStep(0) {
+		t.Fatal("transfer progress did not request a redraw")
+	}
+
+	root := win.TestRender(nil)
+	mustFind(t, win, root, "transfer-t0")
 }
 
 func mustFind(t *testing.T, win *gui.Window, root *gui.Layout, leaf string) *gui.Layout {
