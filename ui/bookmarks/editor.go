@@ -863,7 +863,7 @@ func tabAuthBody(d *Deps, st *State) gui.View {
 		pathBrowseRow("bm-key-file", i18n.T("bookmark.field.key_file"), b.PrivateKey,
 			i18n.T("bookmark.field.key_file_placeholder"), i18n.T("common.select_file"), func(ctx gui.EventCtx) {
 				ctx.Consume()
-				ctx.Window.NativeOpenDialog(gui.NativeOpenDialogCfg{
+				ctx.Window.InWindowOpenDialog(gui.NativeOpenDialogCfg{
 					Title:    i18n.T("bookmark.field.key_file"),
 					StartDir: d.Store.LastDialogDir(),
 					OnDone: func(res gui.NativeDialogResult, win *gui.Window) {
@@ -893,7 +893,7 @@ func tabAuthBody(d *Deps, st *State) gui.View {
 		pathBrowseRow("bm-cert", i18n.T("bookmark.field.cert_file"), b.Certificate,
 			i18n.T("bookmark.field.cert_file_placeholder"), i18n.T("common.select_file"), func(ctx gui.EventCtx) {
 				ctx.Consume()
-				ctx.Window.NativeOpenDialog(gui.NativeOpenDialogCfg{
+				ctx.Window.InWindowOpenDialog(gui.NativeOpenDialogCfg{
 					Title:    i18n.T("bookmark.select_cert"),
 					StartDir: d.Store.LastDialogDir(),
 					OnDone: func(res gui.NativeDialogResult, win *gui.Window) {

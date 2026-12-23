@@ -943,7 +943,7 @@ func (p *zmodemPickerImpl) PickOpenFile(ctx context.Context, _ string) (string, 
 	return p.pick(ctx, i18n.T("zmodem.open_file"), true)
 }
 
-// pick runs a native dialog on the UI thread and waits for the result. The
+// pick runs the in-window file dialog on the UI thread and waits for the result. The
 // caller is a session-scoped transfer goroutine, so blocking here is fine.
 func (p *zmodemPickerImpl) pick(ctx context.Context, title string, openFile bool) (string, error) {
 	w := p.ctrl.Window()
@@ -969,14 +969,14 @@ func (p *zmodemPickerImpl) pick(ctx context.Context, title string, openFile bool
 		startDir := p.ctrl.lastDialogDir()
 		handle := func(res gui.NativeDialogResult, _ *gui.Window) { onDone(res) }
 		if openFile {
-			w.NativeOpenDialog(gui.NativeOpenDialogCfg{
+			w.InWindowOpenDialog(gui.NativeOpenDialogCfg{
 				Title:    title,
 				StartDir: startDir,
 				OnDone:   handle,
 			})
 			return
 		}
-		w.NativeFolderDialog(gui.NativeFolderDialogCfg{
+		w.InWindowFolderDialog(gui.NativeFolderDialogCfg{
 			Title:    title,
 			StartDir: startDir,
 			OnDone:   handle,
@@ -993,7 +993,7 @@ func (p *zmodemPickerImpl) pick(ctx context.Context, title string, openFile bool
 	}
 }
 
-// zmodemDialogAnswer is one native dialog outcome.
+// zmodemDialogAnswer is one file dialog outcome.
 type zmodemDialogAnswer struct {
 	path string
 	err  error

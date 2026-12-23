@@ -27,7 +27,7 @@ import (
 const defaultReplayIdleLimit = 2 * time.Second
 
 // maxRecordingsListed bounds the picker list; older files remain reachable
-// through the native file dialog.
+// through the in-window file browser.
 const maxRecordingsListed = 100
 
 // IsReplayProtocol reports whether p marks a local .gtr playback pane.
@@ -88,7 +88,7 @@ type recordingPickerState struct {
 }
 
 // ShowRecordingPicker opens the .gtr picker used by the connect form. It lists
-// recent recordings from recordingDir and offers a native file fallback.
+// recent recordings from recordingDir and offers an in-window file fallback.
 func (c *Controller) ShowRecordingPicker(w *gui.Window, tabID string) {
 	dir, err := c.recordingDir()
 	if err != nil {
@@ -102,6 +102,12 @@ func (c *Controller) ShowRecordingPicker(w *gui.Window, tabID string) {
 		items = nil
 	}
 	picker := &recordingPickerState{tabID: tabID, dir: dir, items: items}
+	c.showRecordingPickerDialog(w, picker)
+}
+
+// showRecordingPickerDialog reopens the picker with the same state after the
+// in-window file browser closes or fails.
+func (c *Controller) showRecordingPickerDialog(w *gui.Window, picker *recordingPickerState) {
 	w.Dialog(gui.DialogCfg{
 		DialogType: gui.DialogCustom,
 		Title:      i18n.T("terminal.replay_pick_title"),
@@ -194,25 +200,32 @@ func (c *Controller) recordingPickerView(p *recordingPickerState) gui.View {
 					if startDir == "" {
 						startDir = c.lastDialogDir()
 					}
-					ctx.Window.NativeOpenDialog(gui.NativeOpenDialogCfg{
+					ctx.Window.InWindowOpenDialog(gui.NativeOpenDialogCfg{
 						Title:    i18n.T("terminal.replay_pick_title"),
 						StartDir: startDir,
 						Filters:  []gui.NativeFileFilter{{Extensions: []string{"gtr"}}},
 						OnDone: func(res gui.NativeDialogResult, win *gui.Window) {
+							restore := func() {
+								if !win.DialogIsVisible() {
+									c.showRecordingPickerDialog(win, p)
+								}
+							}
 							if res.Status != gui.DialogOK {
+								restore()
 								return
 							}
 							paths := res.PathStrings()
 							if len(paths) == 0 {
+								restore()
 								return
 							}
 							path := paths[0]
 							c.rememberDialogPath(path)
 							if !strings.EqualFold(filepath.Ext(path), ".gtr") {
 								win.Toast(gui.ToastCfg{Body: i18n.T("terminal.replay_invalid_file"), Severity: gui.ToastError, Duration: 4 * time.Second})
+								restore()
 								return
 							}
-							win.DialogDismiss()
 							c.PlayRecording(win, path, p.tabID)
 						},
 					})

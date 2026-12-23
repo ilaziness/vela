@@ -294,7 +294,7 @@ func exportKey(w *gui.Window, d *Deps, k sshkey.Info) {
 }
 
 func pickExportPath(w *gui.Window, d *Deps, k sshkey.Info, passphrase string) {
-	w.NativeSaveDialog(gui.NativeSaveDialogCfg{
+	w.InWindowSaveDialog(gui.NativeSaveDialogCfg{
 		Title:            i18n.T("settings.keys.export_private_title"),
 		StartDir:         d.Store.LastDialogDir(),
 		DefaultName:      sshkey.DefaultFileName(k.Algorithm),

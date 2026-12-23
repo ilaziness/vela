@@ -80,7 +80,7 @@ func panelTerminal(d *Deps, st *State) gui.View {
 				if start == "" {
 					start = d.Store.LastDialogDir()
 				}
-				ctx.Window.NativeFolderDialog(gui.NativeFolderDialogCfg{
+				ctx.Window.InWindowFolderDialog(gui.NativeFolderDialogCfg{
 					Title:    i18n.T("settings.terminal.record_dir"),
 					StartDir: start,
 					OnDone: func(res gui.NativeDialogResult, win *gui.Window) {

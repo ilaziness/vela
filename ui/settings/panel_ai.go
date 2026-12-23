@@ -421,7 +421,7 @@ func aiToolFilesystemBody(d *Deps, st *State) gui.View {
 		Label:   i18n.T("settings.ai.filesystem_add"),
 		OnClick: func(ctx gui.EventCtx) {
 			ctx.Consume()
-			ctx.Window.NativeFolderDialog(gui.NativeFolderDialogCfg{
+			ctx.Window.InWindowFolderDialog(gui.NativeFolderDialogCfg{
 				Title:    i18n.T("settings.ai.filesystem_title"),
 				StartDir: d.Store.LastDialogDir(),
 				OnDone: func(res gui.NativeDialogResult, win *gui.Window) {

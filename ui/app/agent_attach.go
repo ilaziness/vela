@@ -21,7 +21,7 @@ import (
 // internal/ai mimeFromExt; the picker filter uses the same set.
 var attachExts = []string{"png", "jpg", "jpeg", "webp", "gif", "pdf", "txt", "md", "markdown", "csv"}
 
-// AgentPickAttachments opens the OS file picker and queues accepted files
+// AgentPickAttachments opens the in-window file browser and queues accepted files
 // on the composer. Paths are stored as-is; nothing is copied.
 func (c *Controller) AgentPickAttachments(w *gui.Window) {
 	if w == nil {
@@ -32,7 +32,7 @@ func (c *Controller) AgentPickAttachments(w *gui.Window) {
 		c.toast(gui.ToastError, "", i18n.Tf("ai.attach.max_count", ai.MaxAttachCount))
 		return
 	}
-	w.NativeOpenDialog(gui.NativeOpenDialogCfg{
+	w.InWindowOpenDialog(gui.NativeOpenDialogCfg{
 		Title:         i18n.T("dialog.select_attachment"),
 		StartDir:      c.lastDialogDir(),
 		AllowMultiple: true,

@@ -518,9 +518,18 @@ func abortImport(st *State) {
 
 func promptImport(w *gui.Window, d *Deps) {
 	st := gui.State[State](w)
+	if st.Busy {
+		return
+	}
 	st.ImportGroup = bookmark.ImportedGroupName
 	st.ImportBusy = false
 	st.ImportError = ""
+	showImportDialog(w, d)
+}
+
+// showImportDialog opens the import dialog for the current state. It also
+// restores the dialog after the in-window file browser closes or fails.
+func showImportDialog(w *gui.Window, d *Deps) {
 	w.Dialog(gui.DialogCfg{
 		DialogType: gui.DialogCustom,
 		Title:      i18n.T("bookmark.import_dialog_title"),
@@ -598,11 +607,14 @@ func promptImport(w *gui.Window, d *Deps) {
 
 func runImport(w *gui.Window, d *Deps, groupName string) {
 	st := gui.State[State](w)
+	if st.Busy {
+		return
+	}
 	st.Busy = true
 	st.ImportBusy = true
 	st.ImportError = ""
 	gen := st.ImportGen
-	w.NativeOpenDialog(gui.NativeOpenDialogCfg{
+	w.InWindowOpenDialog(gui.NativeOpenDialogCfg{
 		Title:    i18n.T("bookmark.import_dialog_title"),
 		StartDir: sshDialogStartDir(d),
 		OnDone: func(res gui.NativeDialogResult, win *gui.Window) {
@@ -611,44 +623,53 @@ func runImport(w *gui.Window, d *Deps, groupName string) {
 				return
 			}
 			if res.Status != gui.DialogOK || len(res.Paths) == 0 {
-				s.Busy = false
-				s.ImportBusy = false
+				abortImport(s)
+				if !win.DialogIsVisible() {
+					showImportDialog(win, d)
+				}
 				return
 			}
 			d.Store.RememberDialogPath(res.Paths[0].Path)
 			path := res.Paths[0].Path
+			showImportDialog(win, d)
 			go func() {
 				result, err := d.Bookmarks.ImportOpenSSH(path, groupName)
 				win.QueueCommand(func(w2 *gui.Window) {
-					s2 := gui.State[State](w2)
-					if s2.ImportGen != gen {
-						// User cancelled the dialog; import may still have
-						// written rows — refresh the tree without toasts.
-						if err == nil {
-							reload(w2, d)
-						}
-						return
-					}
-					s2.Busy = false
-					s2.ImportBusy = false
-					if err != nil {
-						s2.ImportError = i18n.Tf("bookmark.import_failed", errtext.Text(err))
-						return
-					}
-					w2.DialogDismiss()
-					reload(w2, d)
-					if result.Created > 0 {
-						toastOK(w2, i18n.Tf("bookmark.import_success", result.Created))
-					} else {
-						toastInfo(w2, i18n.T("bookmark.import_none"))
-					}
-					if len(result.Warnings) > 0 {
-						showWarnings(w2, result.Warnings)
-					}
+					finishImport(w2, d, gen, result, err)
 				})
 			}()
 		},
 	})
+}
+
+// finishImport applies an async OpenSSH import result to the restored dialog.
+func finishImport(w *gui.Window, d *Deps, gen int, result bookmark.ImportResult, err error) {
+	s := gui.State[State](w)
+	if s.ImportGen != gen {
+		// User cancelled the dialog; import may still have
+		// written rows — refresh the tree without toasts.
+		if err == nil {
+			reload(w, d)
+		}
+		return
+	}
+	s.Busy = false
+	s.ImportBusy = false
+	if err != nil {
+		s.ImportError = i18n.Tf("bookmark.import_failed", errtext.Text(err))
+		showImportDialog(w, d)
+		return
+	}
+	w.DialogDismiss()
+	reload(w, d)
+	if result.Created > 0 {
+		toastOK(w, i18n.Tf("bookmark.import_success", result.Created))
+	} else {
+		toastInfo(w, i18n.T("bookmark.import_none"))
+	}
+	if len(result.Warnings) > 0 {
+		showWarnings(w, result.Warnings)
+	}
 }
 
 func promptExport(w *gui.Window, d *Deps) {
@@ -734,7 +755,7 @@ func runExport(w *gui.Window, d *Deps, groupName string) {
 				b.WriteString(content)
 				content = b.String()
 			}
-			win.NativeSaveDialog(gui.NativeSaveDialogCfg{
+			win.InWindowSaveDialog(gui.NativeSaveDialogCfg{
 				Title:            i18n.T("bookmark.export_dialog_title"),
 				StartDir:         sshDialogStartDir(d),
 				DefaultName:      "config",
@@ -828,7 +849,7 @@ func promptImportBookmarks(w *gui.Window, d *Deps) {
 		return
 	}
 	st.Busy = true
-	w.NativeOpenDialog(gui.NativeOpenDialogCfg{
+	w.InWindowOpenDialog(gui.NativeOpenDialogCfg{
 		Title:    i18n.T("bookmark.import_bookmarks"),
 		StartDir: d.Store.LastDialogDir(),
 		OnDone: func(res gui.NativeDialogResult, win *gui.Window) {
@@ -990,7 +1011,7 @@ func runExportBookmarks(w *gui.Window, d *Deps, groupName string, includeSecrets
 				}
 				return
 			}
-			win.NativeSaveDialog(gui.NativeSaveDialogCfg{
+			win.InWindowSaveDialog(gui.NativeSaveDialogCfg{
 				Title:            i18n.T("bookmark.export_bookmarks_dialog_title"),
 				StartDir:         d.Store.LastDialogDir(),
 				DefaultName:      "vela-bookmarks.json",

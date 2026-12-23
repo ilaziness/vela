@@ -428,7 +428,7 @@ func (c *Controller) initialLocalDir() string {
 	return ""
 }
 
-// lastDialogDir returns the remembered native-dialog directory, if any.
+// lastDialogDir returns the remembered file-dialog directory, if any.
 func (c *Controller) lastDialogDir() string {
 	c.mu.Lock()
 	store := c.store
@@ -972,7 +972,7 @@ func (c *Controller) SFTPDownloadRemotePathsDialog(w *gui.Window, sessID string,
 		startDir = c.lastDialogDir()
 	}
 	paths := append([]string(nil), remotePaths...)
-	w.NativeFolderDialog(gui.NativeFolderDialogCfg{
+	w.InWindowFolderDialog(gui.NativeFolderDialogCfg{
 		Title:    i18n.T("sftp.choose_save_dir"),
 		StartDir: startDir,
 		OnDone: func(res gui.NativeDialogResult, w *gui.Window) {
@@ -1048,9 +1048,9 @@ func (c *Controller) enqueueDownload(w *gui.Window, sessID string, remotePaths [
 	}()
 }
 
-// --- native pickers ---
+// --- in-window pickers ---
 
-// SFTPUploadFileDialog opens the OS file picker for upload sources.
+// SFTPUploadFileDialog opens the in-window file browser for upload sources.
 func (c *Controller) SFTPUploadFileDialog(w *gui.Window, sessID string) {
 	st := gui.State[State](w)
 	s := st.SFTP[sessID]
@@ -1061,7 +1061,7 @@ func (c *Controller) SFTPUploadFileDialog(w *gui.Window, sessID string) {
 	if startDir == "" {
 		startDir = c.lastDialogDir()
 	}
-	w.NativeOpenDialog(gui.NativeOpenDialogCfg{
+	w.InWindowOpenDialog(gui.NativeOpenDialogCfg{
 		Title:         i18n.T("sftp.upload_file"),
 		StartDir:      startDir,
 		AllowMultiple: true,
@@ -1075,7 +1075,7 @@ func (c *Controller) SFTPUploadFileDialog(w *gui.Window, sessID string) {
 	})
 }
 
-// SFTPUploadFolderDialog opens the OS folder picker for upload.
+// SFTPUploadFolderDialog opens the in-window folder browser for upload.
 func (c *Controller) SFTPUploadFolderDialog(w *gui.Window, sessID string) {
 	st := gui.State[State](w)
 	s := st.SFTP[sessID]
@@ -1086,7 +1086,7 @@ func (c *Controller) SFTPUploadFolderDialog(w *gui.Window, sessID string) {
 	if startDir == "" {
 		startDir = c.lastDialogDir()
 	}
-	w.NativeFolderDialog(gui.NativeFolderDialogCfg{
+	w.InWindowFolderDialog(gui.NativeFolderDialogCfg{
 		Title:    i18n.T("sftp.upload_folder"),
 		StartDir: startDir,
 		OnDone: func(res gui.NativeDialogResult, w *gui.Window) {
