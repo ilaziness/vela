@@ -4,10 +4,11 @@ import (
 	"errors"
 	"testing"
 
+	"go.uber.org/zap"
+
 	"github.com/ilaziness/vela/internal/bookmark"
 	"github.com/ilaziness/vela/internal/termio"
 	"github.com/ilaziness/vela/ui/protocol"
-	"go.uber.org/zap"
 )
 
 func TestOpenConnectingBookmarkTabParallel(t *testing.T) {

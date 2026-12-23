@@ -165,7 +165,7 @@ func sessionSection(w *gui.Window, d *Deps, st *State) gui.View {
 		if label == "" {
 			label = id
 		}
-		rows = append(rows, gui.Toggle(gui.ToggleCfg{
+		rows = append(rows, gui.Checkbox(gui.CheckboxCfg{
 			ID:       "cmd-sess-" + sanitizeID(id),
 			Label:    label + " (" + string(info.Protocol) + ")",
 			Selected: st.selectedSess[id],

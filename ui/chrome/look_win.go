@@ -9,8 +9,8 @@ import (
 // Win11-ish caption metrics and the canonical close hover red.
 const (
 	winControlWidth float32 = 46
-	winCloseHover           = 0xE81123
-	winCloseArmed           = 0xF1707A
+	winCloseHover   int     = 0xE81123
+	winCloseArmed   int     = 0xF1707A
 )
 
 // Geometric caption glyphs (not Feather): short bar, square, restore

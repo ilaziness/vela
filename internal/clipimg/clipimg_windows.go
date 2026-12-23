@@ -62,7 +62,7 @@ func platformReadImage() ([]byte, string, error) {
 	if r, _, _ := pOpenClipboard.Call(0); r == 0 {
 		return nil, "", fmt.Errorf("open clipboard failed")
 	}
-	defer pCloseClipboard.Call()
+	defer func() { _, _, _ = pCloseClipboard.Call() }()
 
 	if id := cfPNG(); id != 0 {
 		if data, err := readClipboardHandle(id); err == nil && len(data) > 0 {
@@ -95,7 +95,7 @@ func readClipboardHandle(format uint32) ([]byte, error) {
 	if ptr == 0 {
 		return nil, fmt.Errorf("global lock failed")
 	}
-	defer pGlobalUnlock.Call(h)
+	defer func() { _, _, _ = pGlobalUnlock.Call(h) }()
 	size, _, _ := pGlobalSize.Call(h)
 	if size == 0 {
 		return nil, fmt.Errorf("empty clipboard data")

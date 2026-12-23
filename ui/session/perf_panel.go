@@ -395,7 +395,7 @@ type plotTicksAxis struct {
 }
 
 func (a *plotTicksAxis) Ticks(pixelMin, pixelMax float32) []axis.Tick {
-	dMin, dMax := a.Linear.Domain()
+	dMin, dMax := a.Domain()
 	if dMax <= dMin {
 		return nil
 	}
@@ -403,7 +403,7 @@ func (a *plotTicksAxis) Ticks(pixelMin, pixelMax float32) []axis.Tick {
 	first := math.Ceil(dMin/step) * step
 	out := make([]axis.Tick, 0, int((dMax-dMin)/step)+1)
 	for v := first; v <= dMax+1e-9; v += step {
-		pos := a.Linear.Transform(v, pixelMin, pixelMax)
+		pos := a.Transform(v, pixelMin, pixelMax)
 		if pos <= pixelMin+a.inset || pos >= pixelMax-a.inset {
 			continue
 		}

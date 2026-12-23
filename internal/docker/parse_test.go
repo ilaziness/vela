@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -27,7 +28,7 @@ func TestParseContainersTSV(t *testing.T) {
 
 func TestParseContainersTruncated(t *testing.T) {
 	out := "abc123\tweb\tnginx\trunning\tUp\t80/tcp" + TruncatedSuffix
-	if _, err := ParseContainers(out); err != ErrTruncated {
+	if _, err := ParseContainers(out); !errors.Is(err, ErrTruncated) {
 		t.Fatalf("err=%v want ErrTruncated", err)
 	}
 }

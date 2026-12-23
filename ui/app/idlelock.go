@@ -42,10 +42,8 @@ type idleLocker struct {
 
 func newIdleLocker() *idleLocker {
 	return &idleLocker{
-		now: time.Now,
-		schedule: func(d time.Duration, fn func()) *time.Timer {
-			return time.AfterFunc(d, fn)
-		},
+		now:      time.Now,
+		schedule: time.AfterFunc,
 	}
 }
 

@@ -79,7 +79,7 @@ linters:
         linters:
           - gosec
       # OS logo tokens ("os:ubuntu" etc.) trip G101's credential heuristic.
-      - path: ^ui/bookmarks/oslogo/
+      - path: ^ui/icons/oslogo/
         text: G101
         linters:
           - gosec
