@@ -9,10 +9,10 @@
 | 类别     | 技术/库                     | 版本要求  |
 | -------- | --------------------------- | --------- |
 | 后端语言 | Go                          | ≥ 1.27.3  |
-| 桌面 UI  | go-gui（**禁止**本地定制）  | v0.101.x  |
+| 桌面 UI  | go-gui（**禁止**本地定制）  | v0.102.x  |
 | 终端控件 | go-term（replace 本地补丁） | v0.21.x   |
-| 图表     | go-charts（go-gui 生态）    | v0.37.x   |
-| AI 框架  | Genkit                      | ≥ v1.14.0 |
+| 图表     | go-charts（go-gui 生态）    | v0.38.x   |
+| AI 框架  | Genkit                      | ≥ v1.15.0 |
 
 ---
 
@@ -21,6 +21,7 @@
 ```shell
 ├── main.go                 # 应用入口（go-gui + embed logo）
 ├── main_window.go          # 主窗口装配
+├── keybind_commands.go     # 主窗口全局快捷键命令注册
 ├── assets/                 # 应用图标等静态资源（appicon.png）
 ├── ui/                     # 桌面 UI（壳层不绑死某协议）
 │   ├── app/                # 组合根、State、Controller
@@ -30,7 +31,7 @@
 │   ├── vaultprompt/        # 可复用 Vault 解锁对话框（遮罩密码）
 │   ├── layout/             # 即时模式布局辅助（Flush 等）
 │   ├── errtext/            # 统一错误文案（usererr/i18n + 存储错误兜底）
-│   ├── fonts/              # 字体枚举
+│   ├── fonts/              # go-gui 主题与字体应用（主题选择 + 字体覆盖）
 │   ├── protocol/           # 协议插件接口 + Registry
 │   │   ├── ssh/            # SSH 表单 / Connector / HostKey / Keyboard
 │   │   └── serial/         # 串口表单 / Connector
@@ -38,8 +39,12 @@
 │   ├── agent/              # AI Agent 面板（含 model/）
 │   ├── backup/             # 备份 / 恢复窗口
 │   ├── chrome/             # 自绘标题栏与窗口控制
+│   ├── command/            # 命令片段管理 / 发送窗口
+│   ├── docker/             # SSH 会话容器管理面板
+│   ├── icons/              # SVG 图标资源与图标辅助（含 oslogo/）
+│   ├── keybind/            # 快捷键逻辑字符串 ↔ go-gui/go-term 键值转换
 │   ├── sftp/               # SFTP 文件面板
-│   ├── tools/              # 工具箱（codec/net/ops/text/time）
+│   ├── tools/              # 工具箱（codec/net/ops/text/time 面板）
 │   ├── transfer/           # 文件传输队列面板
 │   ├── tunnel/             # 端口转发面板
 │   └── update/             # 应用更新对话框
@@ -55,16 +60,20 @@
 │   ├── transfer/           # 传输队列引擎
 │   ├── zmodem/             # ZMODEM 检测与收发
 │   ├── bookmark/           # 书签业务（含 ValidateProxy、OpenSSH 导入）
-│   ├── agent/              # AI Agent 服务（MCP、持久化）
-│   ├── ai/                 # Genkit 引擎、历史、checkpoint、event/
+│   ├── agent/              # AI Agent 服务（MCP 组装、持久化）
+│   ├── ai/                 # Genkit 引擎、历史、checkpoint、event/、tool/、prompts/
+│   ├── mcpserver/          # 对外 MCP 服务端（工具暴露、鉴权）
+│   ├── docker/             # Docker 命令构造与输出解析
 │   ├── command/            # 命令片段 / 行捕获
 │   ├── keybind/            # 快捷键目录与管理器
 │   ├── sync/               # 配置同步（store/：S3 / WebDAV / 自建）
 │   ├── updater/            # 应用更新（GitHub release、下载、重启）
 │   ├── tools/              # 内置工具集（转换、CIDR、cron、JWT 等）
 │   ├── localfs/            # 本地文件系统辅助
+│   ├── clipimg/            # 系统剪贴板图片读取（免 CGO）
+│   ├── apptemp/            # 应用私有临时目录（退出统一清理）
 │   ├── httpproxy/          # 系统代理探测（平台分文件）
-│   ├── system/             # 系统集成（打开路径等）
+│   ├── system/             # 系统集成（打开路径、工作区 / 窗口居中）
 │   ├── vaultcheck/         # Vault 状态校验
 │   ├── applog/             # 进程日志
 │   ├── config/             # TOML + BootstrapLanguage + local_state
@@ -124,7 +133,7 @@
 
 ### 3. AI（引擎保留）
 
-- 使用 Genkit；禁止直接调厂商 API。UI 侧 AI 面板后续再接 go-gui。
+- 使用 Genkit；禁止直接调厂商 API。UI 侧 AI 面板位于 `ui/agent`（含 `model/`）。
 
 ---
 
