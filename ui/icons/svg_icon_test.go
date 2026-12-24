@@ -18,27 +18,42 @@ func TestPaperclipUsesCurrentColor(t *testing.T) {
 
 func TestIconsUseCurrentColor(t *testing.T) {
 	strokeIcons := map[string]string{
-		"zap":             quickConnectSVG,
-		"bookmark":        bookmarksSVG,
-		"bot":             botSVG,
-		"refresh-cw":      backupSVG,
-		"wrench":          toolsSVG,
-		"command":         commandSVG,
-		"settings":        settingsSVG,
-		"square-terminal": commandsSVG,
-		"folders":         sftpSVG,
-		"chart-line":      perfSVG,
-		"route":           tunnelSVG,
-		"arrow-up-down":   transferSVG,
-		"win-min":         winMinSVG,
-		"win-max":         winMaxSVG,
-		"win-restore":     winRestoreSVG,
-		"win-close":       winCloseSVG,
-		"gnome-max":       gnomeMaxSVG,
-		"gnome-restore":   gnomeRestoreSVG,
-		"gnome-close":     gnomeCloseSVG,
-		"mac-close":       macCloseSVG,
-		"mac-min":         macMinSVG,
+		"zap":              quickConnectSVG,
+		"bookmark":         bookmarksSVG,
+		"bot":              botSVG,
+		"refresh-cw":       backupSVG,
+		"wrench":           toolsSVG,
+		"command":          commandSVG,
+		"settings":         settingsSVG,
+		"square-terminal":  commandsSVG,
+		"folders":          sftpSVG,
+		"chart-line":       perfSVG,
+		"route":            tunnelSVG,
+		"arrow-up-down":    transferSVG,
+		"win-min":          winMinSVG,
+		"win-max":          winMaxSVG,
+		"win-restore":      winRestoreSVG,
+		"win-close":        winCloseSVG,
+		"gnome-max":        gnomeMaxSVG,
+		"gnome-restore":    gnomeRestoreSVG,
+		"gnome-close":      gnomeCloseSVG,
+		"kde-min":          kdeMinSVG,
+		"kde-max":          kdeMaxSVG,
+		"kde-restore":      kdeRestoreSVG,
+		"kde-close":        kdeCloseSVG,
+		"xfce-max":         xfceMaxSVG,
+		"xfce-restore":     xfceRestoreSVG,
+		"xfce-close":       xfceCloseSVG,
+		"cinnamon-min":     cinnamonMinSVG,
+		"cinnamon-max":     cinnamonMaxSVG,
+		"cinnamon-restore": cinnamonRestoreSVG,
+		"cinnamon-close":   cinnamonCloseSVG,
+		"generic-min":      genericMinSVG,
+		"generic-max":      genericMaxSVG,
+		"generic-restore":  genericRestoreSVG,
+		"generic-close":    genericCloseSVG,
+		"mac-close":        macCloseSVG,
+		"mac-min":          macMinSVG,
 	}
 	for name, svg := range strokeIcons {
 		if !strings.Contains(svg, `stroke="currentColor"`) {
@@ -48,6 +63,7 @@ func TestIconsUseCurrentColor(t *testing.T) {
 
 	fillIcons := map[string]string{
 		"gnome-min": gnomeMinSVG,
+		"xfce-min":  xfceMinSVG,
 		"mac-max":   macMaxSVG,
 	}
 	for name, svg := range fillIcons {
@@ -91,6 +107,22 @@ func TestSVGIconSize(t *testing.T) {
 						CaptionGnomeMaximizeIcon(CaptionIconCfg{Size: size, Color: gui.White}),
 						CaptionGnomeRestoreIcon(CaptionIconCfg{Size: size, Color: gui.White}),
 						CaptionGnomeCloseIcon(CaptionIconCfg{Size: size, Color: gui.White}),
+						CaptionKDEMinimizeIcon(CaptionIconCfg{Size: size, Color: gui.White}),
+						CaptionKDEMaximizeIcon(CaptionIconCfg{Size: size, Color: gui.White}),
+						CaptionKDERestoreIcon(CaptionIconCfg{Size: size, Color: gui.White}),
+						CaptionKDECloseIcon(CaptionIconCfg{Size: size, Color: gui.White}),
+						CaptionXFCEMinimizeIcon(CaptionIconCfg{Size: size, Color: gui.White}),
+						CaptionXFCEMaximizeIcon(CaptionIconCfg{Size: size, Color: gui.White}),
+						CaptionXFCERestoreIcon(CaptionIconCfg{Size: size, Color: gui.White}),
+						CaptionXFCECloseIcon(CaptionIconCfg{Size: size, Color: gui.White}),
+						CaptionCinnamonMinimizeIcon(CaptionIconCfg{Size: size, Color: gui.White}),
+						CaptionCinnamonMaximizeIcon(CaptionIconCfg{Size: size, Color: gui.White}),
+						CaptionCinnamonRestoreIcon(CaptionIconCfg{Size: size, Color: gui.White}),
+						CaptionCinnamonCloseIcon(CaptionIconCfg{Size: size, Color: gui.White}),
+						CaptionGenericMinimizeIcon(CaptionIconCfg{Size: size, Color: gui.White}),
+						CaptionGenericMaximizeIcon(CaptionIconCfg{Size: size, Color: gui.White}),
+						CaptionGenericRestoreIcon(CaptionIconCfg{Size: size, Color: gui.White}),
+						CaptionGenericCloseIcon(CaptionIconCfg{Size: size, Color: gui.White}),
 						CaptionMacCloseIcon(CaptionIconCfg{Size: size, Color: gui.White}),
 						CaptionMacMinimizeIcon(CaptionIconCfg{Size: size, Color: gui.White}),
 						CaptionMacMaximizeIcon(CaptionIconCfg{Size: size, Color: gui.White}),
@@ -115,8 +147,8 @@ func TestSVGIconSize(t *testing.T) {
 			boxes = append(boxes, row.Children[i])
 		}
 	}
-	if len(boxes) != 25 {
-		t.Fatalf("icon count = %d, want 25", len(boxes))
+	if len(boxes) != 41 {
+		t.Fatalf("icon count = %d, want 41", len(boxes))
 	}
 	for _, ly := range boxes {
 		if ly.Shape.Width != size || ly.Shape.Height != size {

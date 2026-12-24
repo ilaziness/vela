@@ -11,8 +11,16 @@ func controlsFor(w *gui.Window, s style) gui.View {
 	switch s {
 	case styleDarwin:
 		return drawDarwin(w)
-	case styleLinux:
-		return drawLinux(w)
+	case styleGNOME:
+		return drawGNOME(w)
+	case styleKDE:
+		return drawKDE(w)
+	case styleXFCE:
+		return drawXFCE(w)
+	case styleCinnamon:
+		return drawCinnamon(w)
+	case styleLinuxGeneric:
+		return drawLinuxGeneric(w)
 	default:
 		return drawWindows(w)
 	}
@@ -93,48 +101,95 @@ func tipBelow(id, text string) gui.View {
 	return layout.Tooltip(id, text, gui.FloatBottomCenter, gui.FloatTopCenter, -3, -3)
 }
 
-// captionHit is one Interactive caption cell: full-strip height, custom
-// hover fill, mouse OnClick, hover tip. Root ID is id so Interactive
-// hover state tracks the cell; the clickable face is id+"-hit".
-// hoverFace, when non-nil, replaces face while hovered or armed (Win
-// close turns white on the red fill).
-func captionHit(id, label string, width float32, hover, armed gui.Color, radius gui.Radius, face, hoverFace gui.View, onClick func(gui.EventCtx)) gui.View {
-	return gui.Interactive(id, func(is gui.InteractionState) gui.View {
+// captionCell describes one Interactive caption cell: full-strip height,
+// custom hover fill, mouse OnClick and hover tip. Root ID is ID so
+// Interactive hover state tracks the cell; the clickable face is ID+"-hit".
+//
+// HoverFace, when non-nil, replaces Face while hovered or armed (close
+// turns white on the red fill). HoverDisc > 0 paints the hover/armed
+// background as a centered disc of that diameter instead of filling the
+// whole cell, so circular styles stay round regardless of titlebar height;
+// Radius is only used when HoverDisc <= 0. The click target is always the
+// full cell.
+type captionCell struct {
+	ID        string
+	Label     string
+	Width     float32
+	Hover     gui.Color
+	Armed     gui.Color
+	Radius    gui.Radius
+	HoverDisc float32
+	Face      gui.View
+	HoverFace gui.View
+	OnClick   func(gui.EventCtx)
+}
+
+func captionHit(c captionCell) gui.View {
+	return gui.Interactive(c.ID, func(is gui.InteractionState) gui.View {
 		bg := gui.Color{}
-		glyph := face
+		glyph := c.Face
 		switch {
-		case is.Armed && armed != (gui.Color{}):
-			bg = armed
-			if hoverFace != nil {
-				glyph = hoverFace
+		case is.Armed && c.Armed != (gui.Color{}):
+			bg = c.Armed
+			if c.HoverFace != nil {
+				glyph = c.HoverFace
 			}
 		case is.Hovered:
-			bg = hover
-			if hoverFace != nil {
-				glyph = hoverFace
+			bg = c.Hover
+			if c.HoverFace != nil {
+				glyph = c.HoverFace
 			}
 		}
-		views := []gui.View{
-			gui.Column(layout.Flush(gui.ContainerCfg{
-				ID:      id + "-hit",
-				Sizing:  gui.FixedFill,
-				Width:   width,
-				Color:   bg,
-				Radius:  radius,
-				HAlign:  gui.HAlignCenter,
-				VAlign:  gui.VAlignMiddle,
-				OnClick: onClick,
-				A11YCfg: gui.A11YCfg{A11YLabel: label},
-				Content: []gui.View{glyph},
-			})),
-		}
+		views := []gui.View{captionFace(c, bg, glyph)}
 		if is.Hovered {
-			views = append(views, tipBelow(id+"-tip", label))
+			views = append(views, tipBelow(c.ID+"-tip", c.Label))
 		}
 		return gui.Column(layout.Flush(gui.ContainerCfg{
-			ID:      id,
+			ID:      c.ID,
 			Sizing:  gui.FitFill,
 			Content: views,
 		}))
 	})
+}
+
+// captionFace draws the clickable cell. A positive HoverDisc layers a
+// fixed circular background behind the glyph in a Stack; otherwise the
+// cell itself takes the fill and radius.
+func captionFace(c captionCell, bg gui.Color, glyph gui.View) gui.View {
+	if c.HoverDisc <= 0 {
+		return gui.Column(layout.Flush(gui.ContainerCfg{
+			ID:      c.ID + "-hit",
+			Sizing:  gui.FixedFill,
+			Width:   c.Width,
+			Color:   bg,
+			Radius:  c.Radius,
+			HAlign:  gui.HAlignCenter,
+			VAlign:  gui.VAlignMiddle,
+			OnClick: c.OnClick,
+			A11YCfg: gui.A11YCfg{A11YLabel: c.Label},
+			Content: []gui.View{glyph},
+		}))
+	}
+	content := make([]gui.View, 0, 2)
+	if bg != (gui.Color{}) {
+		content = append(content, gui.Column(layout.Flush(gui.ContainerCfg{
+			ID:     c.ID + "-hover",
+			Sizing: gui.FixedFixed,
+			Width:  c.HoverDisc,
+			Height: c.HoverDisc,
+			Color:  bg,
+			Radius: gui.RadiusPx(c.HoverDisc / 2),
+		})))
+	}
+	content = append(content, glyph)
+	return gui.Stack(layout.Flush(gui.ContainerCfg{
+		ID:      c.ID + "-hit",
+		Sizing:  gui.FixedFill,
+		Width:   c.Width,
+		HAlign:  gui.HAlignCenter,
+		VAlign:  gui.VAlignMiddle,
+		OnClick: c.OnClick,
+		A11YCfg: gui.A11YCfg{A11YLabel: c.Label},
+		Content: content,
+	}))
 }

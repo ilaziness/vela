@@ -1,0 +1,14 @@
+<!-- Generic Linux fallback (Win11-like): front rounded square with the back square peeking top-right, 1.25px stroke -->
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="12"
+  height="12"
+  viewBox="0 0 12 12"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linejoin="round"
+>
+  <rect x="1.75" y="3.75" width="6.5" height="6.5" rx="1.25" />
+  <path d="M3.75 3.75V2.5a1.25 1.25 0 0 1 1.25-1.25h4.5a1.25 1.25 0 0 1 1.25 1.25v4.5a1.25 1.25 0 0 1-1.25 1.25H8.25" />
+</svg>

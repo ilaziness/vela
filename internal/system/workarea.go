@@ -2,7 +2,6 @@ package system
 
 import (
 	"math"
-	"os"
 	"strconv"
 	"strings"
 )
@@ -11,21 +10,10 @@ import (
 // macOS 落在 (0,0)），这里按主屏工作区自行算居中坐标，交给 Window.SetPosition。
 // Linux 上 SetPosition 会先按默认位置显示再跳转，视觉上会闪一下，因此不做居中。
 
-const deviceScaleEnv = "GOGUI_DEVICE_SCALE"
-
 // centeredPosition 把 width×height 的盒居中放进工作区（workX, workY, workW, workH）。
 // 盒大于工作区时贴工作区左上角，不产生负偏移。
 func centeredPosition(workX, workY, workW, workH, width, height int) (x, y int) {
 	return workX + max(0, (workW-width)/2), workY + max(0, (workH-height)/2)
-}
-
-// deviceScale 返回建窗尺寸用的缩放。GOGUI_DEVICE_SCALE 有合法值时整值覆盖平台值：
-// go-gui 建窗时的物理尺寸也经过这个覆盖，两边口径不一致居中就会偏。
-func deviceScale(platform float64) float64 {
-	if s, ok := parseDeviceScale(os.Getenv(deviceScaleEnv)); ok {
-		return s
-	}
-	return platform
 }
 
 // parseDeviceScale 与 go-gui 的 devscale 同口径：有限数且落在 [0.25, 8] 才算设置，

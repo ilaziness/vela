@@ -1,0 +1,13 @@
+<!-- KDE Breeze window-close: 8px X, 1.5px round stroke -->
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="16"
+  height="16"
+  viewBox="0 0 16 16"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.5"
+  stroke-linecap="round"
+>
+  <path d="M3.75 3.75l8.5 8.5M12.25 3.75l-8.5 8.5" />
+</svg>

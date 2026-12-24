@@ -7,17 +7,20 @@ import (
 	"github.com/ilaziness/vela/ui/layout"
 )
 
-// GNOME-inspired trailing symbolic caption metrics.
+// GNOME Adwaita trailing symbolic caption metrics: 16px glyph in a 24px
+// circular hover disc (4px image padding), 34px hit cells and 3px spacing.
+// Adwaita uses the same hover color for every control, including close.
 // File is look_gnome.go (not *_linux.go) so all GOOS compile every look.
 const (
-	linuxControlWidth float32 = 36
-	linuxIconSize     float32 = 16
+	gnomeControlWidth float32 = 34
+	gnomeIconSize     float32 = 16
+	gnomeHoverDisc    float32 = 24
 )
 
-func drawLinux(w *gui.Window) gui.View {
+func drawGNOME(w *gui.Window) gui.View {
 	th := gui.CurrentTheme()
 	iconCfg := icons.CaptionIconCfg{
-		Size:  linuxIconSize,
+		Size:  gnomeIconSize,
 		Color: th.TextStyleIconSmall.Color,
 	}
 
@@ -30,17 +33,23 @@ func drawLinux(w *gui.Window) gui.View {
 		ID:      "chrome-controls",
 		Sizing:  gui.FitFill,
 		VAlign:  gui.VAlignMiddle,
-		Spacing: gui.SpacingTight,
+		Spacing: gui.SpacingPx(3),
 		Content: []gui.View{
-			captionHit("chrome-min", minimizeLabel(), linuxControlWidth,
-				th.ColorHover, gui.Color{}, gui.RadiusSmall,
-				icons.CaptionGnomeMinimizeIcon(iconCfg), nil, onMinimize),
-			captionHit("chrome-max", maximizeLabel(w), linuxControlWidth,
-				th.ColorHover, gui.Color{}, gui.RadiusSmall,
-				maxIcon, nil, onMaximize),
-			captionHit("chrome-close", closeLabel(), linuxControlWidth,
-				th.ColorErrorSubtle, gui.Color{}, gui.RadiusSmall,
-				icons.CaptionGnomeCloseIcon(iconCfg), nil, onClose),
+			captionHit(captionCell{
+				ID: "chrome-min", Label: minimizeLabel(), Width: gnomeControlWidth,
+				Hover: th.ColorHover, HoverDisc: gnomeHoverDisc,
+				Face: icons.CaptionGnomeMinimizeIcon(iconCfg), OnClick: onMinimize,
+			}),
+			captionHit(captionCell{
+				ID: "chrome-max", Label: maximizeLabel(w), Width: gnomeControlWidth,
+				Hover: th.ColorHover, HoverDisc: gnomeHoverDisc,
+				Face: maxIcon, OnClick: onMaximize,
+			}),
+			captionHit(captionCell{
+				ID: "chrome-close", Label: closeLabel(), Width: gnomeControlWidth,
+				Hover: th.ColorHover, HoverDisc: gnomeHoverDisc,
+				Face: icons.CaptionGnomeCloseIcon(iconCfg), OnClick: onClose,
+			}),
 		},
 	}))
 }

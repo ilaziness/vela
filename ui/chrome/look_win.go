@@ -31,16 +31,23 @@ func drawWindows(w *gui.Window) gui.View {
 		Sizing: gui.FitFill,
 		VAlign: gui.VAlignMiddle,
 		Content: []gui.View{
-			captionHit("chrome-min", minimizeLabel(), winControlWidth,
-				th.ColorHover, gui.Color{}, gui.NoRadius,
-				icons.CaptionWinMinimizeIcon(iconCfg), nil, onMinimize),
-			captionHit("chrome-max", maximizeLabel(w), winControlWidth,
-				th.ColorHover, gui.Color{}, gui.NoRadius,
-				maxIcon, nil, onMaximize),
-			captionHit("chrome-close", closeLabel(), winControlWidth,
-				gui.Hex(winCloseHover), gui.Hex(winCloseArmed), gui.NoRadius,
-				icons.CaptionWinCloseIcon(iconCfg),
-				icons.CaptionWinCloseIcon(closeHoverCfg), onClose),
+			captionHit(captionCell{
+				ID: "chrome-min", Label: minimizeLabel(), Width: winControlWidth,
+				Hover: th.ColorHover, Radius: gui.NoRadius,
+				Face: icons.CaptionWinMinimizeIcon(iconCfg), OnClick: onMinimize,
+			}),
+			captionHit(captionCell{
+				ID: "chrome-max", Label: maximizeLabel(w), Width: winControlWidth,
+				Hover: th.ColorHover, Radius: gui.NoRadius,
+				Face: maxIcon, OnClick: onMaximize,
+			}),
+			captionHit(captionCell{
+				ID: "chrome-close", Label: closeLabel(), Width: winControlWidth,
+				Hover: gui.Hex(winCloseHover), Armed: gui.Hex(winCloseArmed), Radius: gui.NoRadius,
+				Face:      icons.CaptionWinCloseIcon(iconCfg),
+				HoverFace: icons.CaptionWinCloseIcon(closeHoverCfg),
+				OnClick:   onClose,
+			}),
 		},
 	}))
 }

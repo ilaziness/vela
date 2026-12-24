@@ -242,5 +242,7 @@ func TestExecRemoteSecondOpRejected(t *testing.T) {
 		t.Fatal("expected second op to be rejected")
 	}
 	close(block)
-	<-done
+	if err := <-done; err != nil {
+		t.Fatalf("first execRemote returned error: %v", err)
+	}
 }

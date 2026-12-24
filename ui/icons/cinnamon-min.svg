@@ -1,0 +1,13 @@
+<!-- Cinnamon Mint-Y window-minimize: 8px bar, 1.75px stroke -->
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="16"
+  height="16"
+  viewBox="0 0 16 16"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.75"
+  stroke-linecap="round"
+>
+  <path d="M4 12h8" />
+</svg>

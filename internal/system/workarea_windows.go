@@ -3,6 +3,7 @@
 package system
 
 import (
+	"os"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -14,6 +15,8 @@ var (
 	procSystemParametersInfoW         = user32.NewProc("SystemParametersInfoW")
 	procGetDpiForSystem               = user32.NewProc("GetDpiForSystem")
 )
+
+const deviceScaleEnv = "GOGUI_DEVICE_SCALE"
 
 const (
 	spiGetWorkArea = 0x0030
@@ -40,6 +43,15 @@ func CenterOnPrimaryScreen(logicalWidth, logicalHeight int) (x, y int, ok bool) 
 		int(float64(logicalWidth)*scale), int(float64(logicalHeight)*scale),
 	)
 	return x, y, true
+}
+
+// deviceScale 返回建窗尺寸用的缩放。GOGUI_DEVICE_SCALE 有合法值时整值覆盖平台值：
+// go-gui 建窗时的物理尺寸也经过这个覆盖，两边口径不一致居中就会偏。
+func deviceScale(platform float64) float64 {
+	if s, ok := parseDeviceScale(os.Getenv(deviceScaleEnv)); ok {
+		return s
+	}
+	return platform
 }
 
 // dpiForSystem 返回主屏 DPI，与 go-gui 建窗时的换算口径一致；取不到按 96 处理。

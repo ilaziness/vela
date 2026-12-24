@@ -1,0 +1,13 @@
+<!-- KDE Breeze window-maximize: rounded square outline, 1.5px stroke -->
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="16"
+  height="16"
+  viewBox="0 0 16 16"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.5"
+  stroke-linejoin="round"
+>
+  <rect x="3.25" y="3.25" width="9.5" height="9.5" rx="1.5" />
+</svg>

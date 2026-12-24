@@ -16,7 +16,7 @@ func systemProxy(req *http.Request) (*url.URL, error) {
 	if req == nil || req.URL == nil {
 		return nil, nil
 	}
-	if _, err := exec.LookPath("gsettings"); err != nil {
+	if !gsettingsAvailable() {
 		return nil, nil
 	}
 	mode := gsettings("org.gnome.system.proxy", "mode")
@@ -43,6 +43,11 @@ func systemProxy(req *http.Request) (*url.URL, error) {
 		return nil, nil
 	}
 	return proxyURL("socks5", host+":"+port)
+}
+
+func gsettingsAvailable() bool {
+	_, err := exec.LookPath("gsettings")
+	return err == nil
 }
 
 func proxyEndpoint(schema string) (string, string) {
