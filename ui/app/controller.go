@@ -608,6 +608,7 @@ func (c *Controller) markDisconnected(w *gui.Window, sessID string) {
 		tab.PendingTool = PanelNone
 	}
 	delete(st.SFTP, sessID)
+	clearSFTPViewer(st, sessID)
 	// The SSH session is already dead: discard unsaved edits and
 	// close the SFTP client without prompting.
 	c.closeSFTPSession(sessID)
@@ -723,6 +724,7 @@ func (c *Controller) closeTabNow(w *gui.Window, tabID string) {
 	c.mu.Unlock()
 	for _, sessID := range sessIDs {
 		delete(st.SFTP, sessID)
+		clearSFTPViewer(st, sessID)
 		// Close the SFTP client too: without this the session's file
 		// channel would leak after the tab is gone. Edit uploads were
 		// already resolved by requestCloseSession when needed.

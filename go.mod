@@ -6,6 +6,7 @@ require (
 	github.com/ebitengine/purego v0.11.3
 	github.com/firebase/genkit/go v1.15.0
 	github.com/go-gui-org/go-charts v0.38.0
+	github.com/go-gui-org/go-edit v0.12.1-0.20261222222446-07b1efe344dc
 	github.com/go-gui-org/go-gui v0.102.0
 	github.com/go-gui-org/go-term v0.21.0
 	github.com/google/dotprompt/go v0.0.0-20261118215426-97751971e864

@@ -58,6 +58,28 @@ func TestLocalItemMenuHasUpload(t *testing.T) {
 	}
 }
 
+func TestRemoteItemMenuViewEligibility(t *testing.T) {
+	s := &app.SFTPState{RemoteDir: "/srv"}
+	tab := &app.Tab{SessID: "s1"}
+	cases := []struct {
+		name string
+		file sftp.FileInfo
+		want bool
+	}{
+		{"text under limit", sftp.FileInfo{Name: "main.go", Size: 1024}, true},
+		{"text at limit", sftp.FileInfo{Name: "main.go", Size: sftp.MaxTextViewBytes}, true},
+		{"text over limit", sftp.FileInfo{Name: "main.go", Size: sftp.MaxTextViewBytes + 1}, false},
+		{"directory with text suffix", sftp.FileInfo{Name: "dir.go", IsDir: true}, false},
+		{"binary suffix", sftp.FileInfo{Name: "photo.png", Size: 10}, false},
+	}
+	for _, tc := range cases {
+		cfg := remoteItemMenu(nil, tab, s, tc.file)
+		if got := menuIDs(cfg.Items)["view"]; got != tc.want {
+			t.Errorf("%s: view present = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 func menuIDs(items []gui.MenuItemCfg) map[string]bool {
 	ids := make(map[string]bool, len(items))
 	for _, it := range items {

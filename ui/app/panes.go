@@ -590,6 +590,7 @@ func (c *Controller) clearPaneNow(w *gui.Window, tabID string, idx int, sessID s
 		return // slot refilled or the tab changed mid-dialog
 	}
 	delete(st.SFTP, sessID)
+	clearSFTPViewer(st, sessID)
 	c.closeSFTPSession(sessID)
 	c.mu.Lock()
 	delete(c.paneLoc, sessID)

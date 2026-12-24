@@ -66,6 +66,9 @@ func Root(w *gui.Window, ctrl *app.Controller, chrome Chrome) gui.View {
 			st.TabOverflowOpen = false
 		}))
 	}
+	if modal := sftpui.ViewerModal(w, ctrl, st); modal != nil {
+		layers = append(layers, modal)
+	}
 	return gui.Stack(flush(gui.ContainerCfg{
 		Sizing:  gui.FillFill,
 		Content: layers,

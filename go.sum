@@ -38,6 +38,8 @@ github.com/frankban/quicktest v1.14.6 h1:7Xjx+VpznH+oBnejlPUj8oUpdxnVs4f8XU8WnHk
 github.com/frankban/quicktest v1.14.6/go.mod h1:4ptaffx2x8+WTWXmUCuVU6aPUX1/Mz7zb5vbUoiM6w0=
 github.com/go-gui-org/go-charts v0.38.0 h1:tY/7cPq/fuHqBk0nt1dyuDF9Vmn6YUWPkm/avMjMWZ4=
 github.com/go-gui-org/go-charts v0.38.0/go.mod h1:vlsb8OTlE10Lt+ija/oKXdVUSahSNEmeGUJBe46aYEo=
+github.com/go-gui-org/go-edit v0.12.1-0.20261222222446-07b1efe344dc h1:1fBbFsdnnENMxkdgzNk329AHnh6CgNQ2gat7dv4tGnY=
+github.com/go-gui-org/go-edit v0.12.1-0.20261222222446-07b1efe344dc/go.mod h1:tsw9HA1Tq75oPBMCa9yJ+mmZvdrNiTm6r4Zo7eGDCCE=
 github.com/go-gui-org/go-glyph v1.31.0 h1:tSJe/o7/5MMgwneIw6igg6nQ26UrdoqFviL3zsaiXT4=
 github.com/go-gui-org/go-glyph v1.31.0/go.mod h1:aGDm1JjUNJ75HYaDDvUi0NZpUebaVUKHa7QCaCFQMek=
 github.com/go-gui-org/go-gui v0.102.0 h1:vR015mI7eqMNs0/OdMGyXp9YmwCtPBX22555rWgcj7I=

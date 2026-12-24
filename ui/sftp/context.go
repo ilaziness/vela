@@ -85,6 +85,11 @@ func remoteItemMenu(ctrl *app.Controller, tab *app.Tab, s *app.SFTPState, e sftp
 	var items []gui.MenuItemCfg
 	// Directories cannot be opened in the editor.
 	if !e.IsDir {
+		if app.SFTPCanViewFile(e) {
+			items = append(items, gui.MenuItemCfg{ID: "view", Text: i18n.T("sftp.view"), Action: func(_ *gui.MenuItemCfg, ctx gui.EventCtx) {
+				ctrl.SFTPViewRemote(ctx.Window, sessID, path)
+			}})
+		}
 		items = append(items, gui.MenuItemCfg{ID: "edit", Text: i18n.T("common.edit"), Action: func(_ *gui.MenuItemCfg, ctx gui.EventCtx) {
 			ctrl.SFTPEditRemote(ctx.Window, sessID, path)
 		}})

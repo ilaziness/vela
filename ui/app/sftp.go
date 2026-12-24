@@ -332,6 +332,7 @@ func (c *Controller) CloseSFTP(w *gui.Window, tabID string) {
 	tab.PendingTool = PanelNone
 	w.AnimationRemove(toolSwitchAnimID(tabID))
 	if tab.SessID != "" {
+		clearSFTPViewer(st, tab.SessID)
 		c.focusActiveTerm(st)
 		c.startSFTPFadeOut(w, st, tab.SessID)
 	}

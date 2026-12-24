@@ -102,8 +102,6 @@
 - `ui/app`：组合根，注册协议插件、持有 Hub。
 - `internal/`：禁止 import `ui`。SSH 引擎只接收已解析的 hop 链（`[]ssh.Endpoint`）。
 - `internal/i18n`：leaf，禁止 import `config` / `ui`。
-- 禁止包级可变业务状态。允许：`embed`、ldflags（`internal/buildinfo`）、sentinel、常量。
-- 日志：`internal/applog.New()` 创建 `*zap.Logger` 并注入。
 
 ### 0. 多语言（i18n）
 

@@ -203,6 +203,9 @@ func newMainWindow(rt *app.Runtime, d *windowDeps) *gui.Window {
 					}
 					rt.Logger.Debug("key event routing", fields...)
 				}
+				if rt.Ctrl.HandleViewerEvent(w, e, st) {
+					return
+				}
 				rt.Ctrl.HandleWindowEvent(e, st)
 			}
 

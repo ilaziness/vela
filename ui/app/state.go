@@ -260,6 +260,10 @@ type State struct {
 	// switches; they are dropped when the session dies.
 	SFTP map[string]*SFTPState
 
+	// SFTPViewer is the window-wide read-only remote file modal.
+	SFTPViewer    *SFTPViewerState
+	SFTPViewerSeq int
+
 	// SFTPStageWidth is the terminal stage's width from the last frame.
 	// The collapsed remote pane keeps the dual-pane remote width, which
 	// is derived from the stage, so the shell reports it every frame.
