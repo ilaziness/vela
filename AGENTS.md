@@ -138,7 +138,7 @@
 - 嵌入终端：`term.Cfg{NoWindowHandler: true}`，由壳层转发事件。
 - Connect/Test：后台 goroutine + `Window.QueueCommand` 回写。
 - 能力缺口：以公开 API 为准；做不到则告知限制并接受现状，不 fork 改库。
-- 禁止使用emoji文字代替`go-gui`图标，图标需要使用`go-gui`库的`Feather`图标。
+- 禁止使用emoji文字代替`go-gui`图标，图标需要使用`go-gui`库的`Feather`图标或者svg图标。
 - UI组件能通用的尽量创建公共组件使用，不要在不同地方写逻辑重复的UI组件
 - 改完 UI 不要靠读代码猜效果：按 §6 的「UI 无头验证」渲染出图并量出几何数字，再回报结论。
 

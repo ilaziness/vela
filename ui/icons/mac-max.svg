@@ -1,0 +1,11 @@
+<!-- macOS Big Sur traffic light zoom glyph: two diagonal corner triangles -->
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="12"
+  height="12"
+  viewBox="0 0 12 12"
+  fill="currentColor"
+>
+  <path d="M3.5 3.5H8L3.5 8z" />
+  <path d="M8.5 8.5H4l4.5-4.5z" />
+</svg>

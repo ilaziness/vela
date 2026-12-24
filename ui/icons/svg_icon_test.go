@@ -16,8 +16,8 @@ func TestPaperclipUsesCurrentColor(t *testing.T) {
 	}
 }
 
-func TestRailIconsUseCurrentColor(t *testing.T) {
-	for name, svg := range map[string]string{
+func TestIconsUseCurrentColor(t *testing.T) {
+	strokeIcons := map[string]string{
 		"zap":             quickConnectSVG,
 		"bookmark":        bookmarksSVG,
 		"bot":             botSVG,
@@ -30,9 +30,29 @@ func TestRailIconsUseCurrentColor(t *testing.T) {
 		"chart-line":      perfSVG,
 		"route":           tunnelSVG,
 		"arrow-up-down":   transferSVG,
-	} {
+		"win-min":         winMinSVG,
+		"win-max":         winMaxSVG,
+		"win-restore":     winRestoreSVG,
+		"win-close":       winCloseSVG,
+		"gnome-max":       gnomeMaxSVG,
+		"gnome-restore":   gnomeRestoreSVG,
+		"gnome-close":     gnomeCloseSVG,
+		"mac-close":       macCloseSVG,
+		"mac-min":         macMinSVG,
+	}
+	for name, svg := range strokeIcons {
 		if !strings.Contains(svg, `stroke="currentColor"`) {
 			t.Fatalf("%s.svg must stroke with currentColor so SvgCfg.Color can tint it", name)
+		}
+	}
+
+	fillIcons := map[string]string{
+		"gnome-min": gnomeMinSVG,
+		"mac-max":   macMaxSVG,
+	}
+	for name, svg := range fillIcons {
+		if !strings.Contains(svg, `fill="currentColor"`) {
+			t.Fatalf("%s.svg must fill with currentColor so SvgCfg.Color can tint it", name)
 		}
 	}
 }
@@ -63,6 +83,17 @@ func TestSVGIconSize(t *testing.T) {
 						PerfIcon(toolCfg),
 						TunnelIcon(toolCfg),
 						TransferIcon(toolCfg),
+						CaptionWinMinimizeIcon(CaptionIconCfg{Size: size, Color: gui.White}),
+						CaptionWinMaximizeIcon(CaptionIconCfg{Size: size, Color: gui.White}),
+						CaptionWinRestoreIcon(CaptionIconCfg{Size: size, Color: gui.White}),
+						CaptionWinCloseIcon(CaptionIconCfg{Size: size, Color: gui.White}),
+						CaptionGnomeMinimizeIcon(CaptionIconCfg{Size: size, Color: gui.White}),
+						CaptionGnomeMaximizeIcon(CaptionIconCfg{Size: size, Color: gui.White}),
+						CaptionGnomeRestoreIcon(CaptionIconCfg{Size: size, Color: gui.White}),
+						CaptionGnomeCloseIcon(CaptionIconCfg{Size: size, Color: gui.White}),
+						CaptionMacCloseIcon(CaptionIconCfg{Size: size, Color: gui.White}),
+						CaptionMacMinimizeIcon(CaptionIconCfg{Size: size, Color: gui.White}),
+						CaptionMacMaximizeIcon(CaptionIconCfg{Size: size, Color: gui.White}),
 					},
 				})
 			})
@@ -84,8 +115,8 @@ func TestSVGIconSize(t *testing.T) {
 			boxes = append(boxes, row.Children[i])
 		}
 	}
-	if len(boxes) != 14 {
-		t.Fatalf("icon count = %d, want 14", len(boxes))
+	if len(boxes) != 25 {
+		t.Fatalf("icon count = %d, want 25", len(boxes))
 	}
 	for _, ly := range boxes {
 		if ly.Shape.Width != size || ly.Shape.Height != size {

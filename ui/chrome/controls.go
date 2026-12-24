@@ -138,7 +138,3 @@ func captionHit(id, label string, width float32, hover, armed gui.Color, radius 
 		}))
 	})
 }
-
-func glyphText(s string, style gui.TextStyle) gui.View {
-	return gui.Text(gui.TextCfg{Text: s, TextStyle: style})
-}

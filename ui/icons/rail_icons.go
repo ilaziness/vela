@@ -35,10 +35,7 @@ var (
 )
 
 // RailIconCfg 配置左侧菜单、右侧工具轨与 AI 助手的线性 SVG 图标。
-type RailIconCfg struct {
-	Size  float32
-	Color gui.Color
-}
+type RailIconCfg = IconCfg
 
 // QuickConnectIcon 绘制 Lucide zap，表示快速连接入口。
 func QuickConnectIcon(cfg RailIconCfg) gui.View {
