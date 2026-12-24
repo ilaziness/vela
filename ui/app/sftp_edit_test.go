@@ -55,6 +55,13 @@ func TestSanitizeEditBase(t *testing.T) {
 }
 
 func TestEditTempFile(t *testing.T) {
+	// Isolate the system temp dir so the real Vela temp tree is never
+	// touched by this unit test.
+	base := t.TempDir()
+	t.Setenv("TEMP", base)
+	t.Setenv("TMP", base)
+	t.Setenv("TMPDIR", base)
+
 	p, err := editTempFile("sess-1", "/home/u/f.txt")
 	if err != nil {
 		t.Fatalf("editTempFile: %v", err)
@@ -64,6 +71,9 @@ func TestEditTempFile(t *testing.T) {
 	}
 	if filepath.Base(filepath.Dir(p)) == "" {
 		t.Fatal("empty digest dir")
+	}
+	if !strings.HasPrefix(p, filepath.Join(base, "Vela")+string(filepath.Separator)) {
+		t.Fatalf("edit temp path %q not under app temp root", p)
 	}
 	// Different remote paths hash to different dirs.
 	p2, err := editTempFile("sess-1", "/home/u/g.txt")

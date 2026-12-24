@@ -8,6 +8,7 @@ import (
 	"github.com/go-gui-org/go-gui/gui"
 	"go.uber.org/zap"
 
+	"github.com/ilaziness/vela/internal/apptemp"
 	"github.com/ilaziness/vela/internal/buildinfo"
 	"github.com/ilaziness/vela/internal/config"
 	"github.com/ilaziness/vela/internal/tools"
@@ -83,6 +84,9 @@ func newWindowDeps(rt *app.Runtime, guiApp *gui.App) *windowDeps {
 		Manager: rt.Updater,
 		OnInstalled: func() {
 			rt.Ctrl.Shutdown()
+			if err := apptemp.Cleanup(); err != nil {
+				rt.Logger.Warn("cleanup app temp dir failed", zap.Error(err))
+			}
 			_ = rt.Logger.Sync()
 			os.Exit(0)
 		},

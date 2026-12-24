@@ -9,6 +9,7 @@ import (
 	"github.com/go-gui-org/go-gui/gui/backend"
 	"go.uber.org/zap"
 
+	"github.com/ilaziness/vela/internal/apptemp"
 	"github.com/ilaziness/vela/internal/buildinfo"
 	"github.com/ilaziness/vela/internal/command"
 	"github.com/ilaziness/vela/internal/updater"
@@ -33,6 +34,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	// Clear temp files left by an earlier run (crash, forced kill, update
+	// restart) before this run starts writing its own.
+	apptemp.CleanupStale()
 	updater.CleanupLeftovers(rt.Logger)
 
 	// Non-release builds run go-gui's dev-mode frame audit: duplicate or
@@ -50,4 +54,9 @@ func main() {
 
 	mainWin := newMainWindow(rt, newWindowDeps(rt, guiApp))
 	backend.RunApp(guiApp, mainWin)
+	// Drop this run's temp dir; shared update downloads under the root
+	// stay for the updater helper, which deletes them itself.
+	if err := apptemp.Cleanup(); err != nil {
+		rt.Logger.Warn("cleanup app temp dir failed", zap.Error(err))
+	}
 }

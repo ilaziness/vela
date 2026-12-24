@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"time"
 
@@ -172,7 +171,8 @@ func launchApp(path string, args []string, dir string) error {
 	return cmd.Start()
 }
 
-// CleanupLeftovers removes the previous .old backup and stale update temp dirs.
+// CleanupLeftovers removes the previous .old backup. App temp dirs are
+// handled by apptemp.CleanupStale at startup.
 func CleanupLeftovers(logger *zap.Logger) {
 	if logger == nil {
 		logger = zap.NewNop()
@@ -182,19 +182,6 @@ func CleanupLeftovers(logger *zap.Logger) {
 		old := exe + ".old"
 		if err := os.Remove(old); err != nil && !errors.Is(err, os.ErrNotExist) {
 			logger.Warn("updater cleanup failed", zap.String("path", old), zap.Error(err))
-		}
-	}
-	tmp := os.TempDir()
-	matches, err := filepath.Glob(filepath.Join(tmp, "vela-update-*"))
-	if err != nil {
-		return
-	}
-	cutoff := time.Now().Add(-24 * time.Hour)
-	for _, m := range matches {
-		if fi, err := os.Stat(m); err == nil && fi.ModTime().Before(cutoff) {
-			if err := os.RemoveAll(m); err != nil {
-				logger.Debug("updater temp cleanup failed", zap.String("path", m), zap.Error(err))
-			}
 		}
 	}
 }

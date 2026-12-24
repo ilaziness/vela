@@ -15,6 +15,7 @@ import (
 	"github.com/go-gui-org/go-gui/gui"
 	"go.uber.org/zap"
 
+	"github.com/ilaziness/vela/internal/apptemp"
 	"github.com/ilaziness/vela/internal/i18n"
 	"github.com/ilaziness/vela/internal/system"
 	"github.com/ilaziness/vela/internal/transfer"
@@ -23,7 +24,7 @@ import (
 )
 
 const (
-	editTempRoot     = "vela-sftp-edit"
+	editTempRoot     = "sftp-edit"
 	editPollInterval = time.Second
 	editMtimeStable  = 800 * time.Millisecond
 )
@@ -266,6 +267,11 @@ func (c *Controller) EditRemoteFile(sessionID, remotePath string) error {
 		cancel()
 		return nil
 	}
+	if _, err := apptemp.Dir(); err != nil {
+		c.logger.Error("create app temp dir failed", zap.Error(err))
+		c.abandonEdit(ed)
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(local), 0o755); err != nil {
 		c.logger.Error("create edit temp dir failed", zap.String("path", local), zap.Error(err))
 		c.abandonEdit(ed)
@@ -355,7 +361,7 @@ func (c *Controller) CloseAllEdits() {
 
 // CleanupAllEditDirs deletes the whole edit temp root.
 func (c *Controller) CleanupAllEditDirs() {
-	root := filepath.Join(os.TempDir(), editTempRoot)
+	root := editRoot()
 	if err := os.RemoveAll(root); err != nil {
 		c.logger.Warn("delete sftp edit temp dir failed", zap.String("path", root), zap.Error(err))
 	}
@@ -670,12 +676,19 @@ func editTempFile(sessionID, remotePath string) (string, error) {
 	return filepath.Join(dir, digest, sanitizeEditBase(remotePath)), nil
 }
 
+// editRoot returns the app temp dir that holds every edit copy
+// (this run's run-<pid>/sftp-edit). It never creates anything, so
+// cleanup paths can call it safely.
+func editRoot() string {
+	return filepath.Join(apptemp.Path(), editTempRoot)
+}
+
 // editSessionDir validates and returns the temp dir for one session.
 func editSessionDir(sessionID string) (string, bool) {
 	if sessionID == "" || strings.Contains(sessionID, "..") || strings.ContainsAny(sessionID, `/\`) {
 		return "", false
 	}
-	root := filepath.Join(os.TempDir(), editTempRoot)
+	root := editRoot()
 	dir := filepath.Join(root, sessionID)
 	rel, err := filepath.Rel(root, dir)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {

@@ -20,6 +20,8 @@ import (
 	"strings"
 
 	"go.uber.org/zap"
+
+	"github.com/ilaziness/vela/internal/apptemp"
 )
 
 // Install downloads rel.Asset, verifies SHA256, extracts the binary and
@@ -67,7 +69,14 @@ func (m *Manager) install(ctx context.Context, rel *Release, progress func(writt
 		cancel()
 	}()
 
-	tmp, err := os.MkdirTemp("", "vela-update-")
+	// The download lives in the app temp root but outside this run's dir:
+	// the helper process deletes it after the exe swap, and app exit
+	// cleanup must not remove it while that helper still waits.
+	root, err := apptemp.EnsureRoot()
+	if err != nil {
+		return m.failInstall(err)
+	}
+	tmp, err := os.MkdirTemp(root, "update-")
 	if err != nil {
 		return m.failInstall(err)
 	}
