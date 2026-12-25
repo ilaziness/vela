@@ -24,8 +24,13 @@ import (
 // SetAgent injects the agent service during bootstrap.
 func (c *Controller) SetAgent(s *agent.Service) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	c.agent = s
+	c.mu.Unlock()
+	if s != nil {
+		// MCP state can change from settings saves, rail toggles or the
+		// initial background sync; repaint the rail whenever it does.
+		s.AddMCPChangeListener(c.invalidateMCPUI)
+	}
 }
 
 // AgentReloadConfig hot-swaps the engine after settings save AI config.

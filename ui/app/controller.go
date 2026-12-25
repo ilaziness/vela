@@ -130,6 +130,10 @@ type Controller struct {
 	// the assistant sidebar width while the user drags the divider.
 	agentDockWidth     int
 	agentDockSaveTimer *time.Timer
+
+	// mcpBusy serializes rail-triggered MCP start/stop clicks; the agent
+	// service holds the actual lifecycle lock shared with settings saves.
+	mcpBusy bool
 }
 
 // reconnectReq is how a session tab reached its session: either a

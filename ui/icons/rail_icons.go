@@ -32,6 +32,8 @@ var (
 	tunnelSVG string
 	//go:embed arrow-up-down.svg
 	transferSVG string
+	//go:embed mcp.svg
+	mcpSVG string
 )
 
 // RailIconCfg 配置左侧菜单、右侧工具轨与 AI 助手的线性 SVG 图标。
@@ -95,4 +97,9 @@ func TunnelIcon(cfg RailIconCfg) gui.View {
 // TransferIcon 绘制 Lucide arrow-up-down，表示上下行传输队列。
 func TransferIcon(cfg RailIconCfg) gui.View {
 	return svgIcon(transferSVG, cfg.Size, cfg.Color)
+}
+
+// MCPIcon 绘制 Simple Icons Model Context Protocol 标志，表示内置 MCP 服务。
+func MCPIcon(cfg RailIconCfg) gui.View {
+	return svgIcon(mcpSVG, cfg.Size, cfg.Color)
 }

@@ -33,6 +33,7 @@ func Open(d *Deps) {
 
 	deps := d
 	frameless := deps.Store.Config.General.Frameless
+	var stopMCPWatch func()
 	d.App.OpenWindow(gui.WindowCfg{
 		Title:       i18n.T("header.settings"),
 		Width:       960,
@@ -48,6 +49,12 @@ func Open(d *Deps) {
 			mu.Unlock()
 			st := gui.State[State](w)
 			st.ensureLoaded(deps)
+			if deps.Agent != nil {
+				stopMCPWatch = deps.Agent.AddMCPChangeListener(func() {
+					w.QueueCommand(func(win *gui.Window) { syncMCPRuntime(win, deps) })
+				})
+			}
+			syncMCPRuntime(w, deps)
 			w.SetView(func(win *gui.Window) gui.View {
 				return Root(win, deps)
 			})
@@ -56,6 +63,10 @@ func Open(d *Deps) {
 			}
 		},
 		OnCloseRequest: func(w *gui.Window) {
+			if stopMCPWatch != nil {
+				stopMCPWatch()
+				stopMCPWatch = nil
+			}
 			mu.Lock()
 			if settingsWin == w {
 				settingsWin = nil
@@ -65,6 +76,22 @@ func Open(d *Deps) {
 			w.Close()
 		},
 	})
+}
+
+// syncMCPRuntime mirrors the saved enable switch and live listener state
+// into the settings window after a rail toggle or background start.
+func syncMCPRuntime(w *gui.Window, d *Deps) {
+	if w == nil || d == nil {
+		return
+	}
+	st := gui.State[State](w)
+	if d.Store != nil && d.Store.Config != nil {
+		st.AI.MCPServer.Enabled = d.Store.Config.AI.MCPServer.Enabled
+	}
+	if d.Agent != nil {
+		st.MCPStatus = d.Agent.MCPServerStatus()
+	}
+	w.InvalidateLayout()
 }
 
 func refreshTitle(w *gui.Window) {

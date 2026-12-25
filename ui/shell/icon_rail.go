@@ -15,9 +15,11 @@ import (
 // container PaddingMedium (14px L/R), so a 38px button becomes a 66px
 // cell that overflows the rail and looks right-shifted / unfilled.
 const (
-	railWidth   float32 = 30
-	railInset   float32 = 1
-	railBtnSize float32 = railWidth - railInset*2
+	railWidth        float32 = 30
+	railInset        float32 = 1
+	railBtnSize      float32 = railWidth - railInset*2
+	railMCPDotSize   float32 = 6
+	railMCPDotRadius float32 = railMCPDotSize / 2
 )
 
 // Nav IDs for ActiveNav / side panel wiring.
@@ -31,7 +33,7 @@ const (
 )
 
 // IconRail is the far-left nav strip:
-// quick-connect | bookmarks | backup | tools | settings.
+// quick-connect | bookmarks | backup | tools | command | MCP | settings.
 func IconRail(w *gui.Window, ctrl *app.Controller, chrome Chrome) gui.View {
 	th := gui.CurrentTheme()
 	st := gui.State[app.State](w)
@@ -79,6 +81,18 @@ func IconRail(w *gui.Window, ctrl *app.Controller, chrome Chrome) gui.View {
 			}
 		})
 
+	mcpRunning := ctrl != nil && ctrl.MCPServerRunning()
+	mcpTip := i18n.T("shell.nav.mcp_server")
+	if mcpRunning {
+		mcpTip = i18n.T("shell.nav.mcp_server_running")
+	}
+	mcpBtn := railViewBtn("mcp", mcpRailIcon(iconCfg, mcpRunning, th), mcpTip, th, false, func(ctx gui.EventCtx) {
+		ctx.Consume()
+		if ctrl != nil {
+			ctrl.ToggleMCPServer(ctx.Window)
+		}
+	})
+
 	settingsBtn := railViewBtn(navSettings, icons.SettingsIcon(iconCfg), i18n.T("header.settings"), th, false, func(ctx gui.EventCtx) {
 		ctx.Consume()
 		if chrome.OnSettings != nil {
@@ -106,8 +120,50 @@ func IconRail(w *gui.Window, ctrl *app.Controller, chrome Chrome) gui.View {
 					backupBtn,
 					toolsBtn,
 					commandBtn,
+					mcpBtn,
 					settingsBtn,
 				},
+			})),
+		},
+	}))
+}
+
+// mcpRailIcon draws the MCP logo and overlays a green status dot in its
+// top-right corner while the server is listening. Running state uses only
+// the dot, not the active button fill.
+func mcpRailIcon(iconCfg icons.RailIconCfg, running bool, th gui.Theme) gui.View {
+	glyph := icons.MCPIcon(iconCfg)
+	if !running {
+		return glyph
+	}
+	size := iconCfg.Size
+	if size <= 0 {
+		size = th.TextStyleIconLarge.Size
+	}
+	return gui.Stack(flush(gui.ContainerCfg{
+		ID:     "rail-mcp-glyph",
+		Sizing: gui.FixedFixed,
+		Width:  size,
+		Height: size,
+		Content: []gui.View{
+			gui.Column(flush(gui.ContainerCfg{
+				Sizing:  gui.FillFill,
+				HAlign:  gui.HAlignCenter,
+				VAlign:  gui.VAlignMiddle,
+				Content: []gui.View{glyph},
+			})),
+			gui.Column(flush(gui.ContainerCfg{
+				Sizing: gui.FillFill,
+				HAlign: gui.HAlignRight,
+				VAlign: gui.VAlignTop,
+				Content: []gui.View{gui.Rectangle(gui.RectangleCfg{
+					ID:     "rail-mcp-dot",
+					Sizing: gui.FixedFixed,
+					Width:  railMCPDotSize,
+					Height: railMCPDotSize,
+					Radius: railMCPDotRadius,
+					Color:  th.TextStyleSuccess.Color,
+				})},
 			})),
 		},
 	}))

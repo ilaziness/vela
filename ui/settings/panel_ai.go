@@ -804,7 +804,12 @@ func runAISave(
 	run := func() {
 		st.Busy = true
 		go func() {
-			err := work()
+			var err error
+			if d != nil && d.Agent != nil {
+				err = d.Agent.WithMCPConfigLock(work)
+			} else {
+				err = work()
+			}
 			w.QueueCommand(func(win *gui.Window) {
 				s := gui.State[State](win)
 				s.Busy = false

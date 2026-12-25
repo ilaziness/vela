@@ -164,6 +164,13 @@ type Service struct {
 	// mcpSrv is the built-in MCP server runtime (lazy).
 	mcpSrv   *mcpserver.Server
 	mcpSrvMu sync.Mutex
+	// mcpOpMu serializes lifecycle operations so the saved enabled flag and
+	// runtime listener cannot diverge under concurrent settings saves/toggles.
+	mcpOpMu sync.Mutex
+	// mcpListeners are UI refreshers notified after any MCP state change.
+	mcpListenerMu  sync.Mutex
+	mcpListenerSeq uint64
+	mcpListeners   map[uint64]func()
 }
 
 // Deps wires the agent service to app engines. Emit receives every stream

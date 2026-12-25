@@ -40,6 +40,9 @@ type Deps struct {
 	Keys        *sshkey.Service
 	// Screen reads a session's terminal screen text; nil disables read_terminal.
 	Screen func(linkID string, scrollbackLines int) (string, error)
+	// OnStatusChange fires when the runtime state changes asynchronously
+	// (for example Serve exits after a successful Start).
+	OnStatusChange func()
 }
 
 func (d *Deps) logger() *zap.Logger {
@@ -55,12 +58,23 @@ func (d *Deps) logger() *zap.Logger {
 type Server struct {
 	deps Deps
 
-	mu       sync.Mutex
-	cfg      ai.MCPServerConfig
-	running  bool
-	addr     string
-	lastErr  string
-	cancel   context.CancelFunc // cancels the genkit instance's background work (e.g. reflection)
+	// opMu serializes Start/Stop and their blocking network shutdowns. State
+	// snapshots use mu and must never wait for shutdown work.
+	opMu sync.Mutex
+
+	mu      sync.Mutex
+	cfg     ai.MCPServerConfig
+	running bool
+	addr    string
+	lastErr string
+	rt      *serverRuntime
+}
+
+// serverRuntime owns one started listener/HTTP server generation. Serve
+// error handling compares it by pointer so an old goroutine cannot affect a
+// restarted server.
+type serverRuntime struct {
+	cancel   context.CancelFunc // releases the genkit instance's background work (e.g. reflection)
 	httpSrv  *http.Server
 	listener net.Listener
 	stream   *mcpgo.StreamableHTTPServer
@@ -71,13 +85,25 @@ func New(d Deps) *Server {
 	return &Server{deps: d}
 }
 
-// sameConfig reports whether the running server already matches cfg
+// sameConfigLocked reports whether the running server already matches cfg
 // (normalized; AccessKey plaintext is ignored — only its hash matters).
-func (s *Server) sameConfig(cfg ai.MCPServerConfig) bool {
+// Caller holds s.mu.
+func (s *Server) sameConfigLocked(cfg ai.MCPServerConfig) bool {
 	return s.running &&
 		s.cfg.Enabled == cfg.Enabled &&
 		s.cfg.Port == cfg.Port &&
 		s.cfg.AccessKeyHash == cfg.AccessKeyHash
+}
+
+// detachRuntimeLocked marks the server stopped and returns the active
+// runtime so the caller can shut it down without holding s.mu. Caller holds
+// s.mu.
+func (s *Server) detachRuntimeLocked() *serverRuntime {
+	rt := s.rt
+	s.rt = nil
+	s.running = false
+	s.addr = ""
+	return rt
 }
 
 // Start applies cfg: stops the server when disabled, restarts it when the
@@ -86,21 +112,35 @@ func (s *Server) Start(ctx context.Context, cfg ai.MCPServerConfig) error {
 	cfg.AccessKey = ""
 	cfg.Normalize()
 
+	s.opMu.Lock()
+	defer s.opMu.Unlock()
+
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.sameConfig(cfg) {
+	if s.sameConfigLocked(cfg) {
+		s.mu.Unlock()
 		return nil
 	}
-	s.stopLocked()
+	old := s.detachRuntimeLocked()
+	s.mu.Unlock()
+	shutdownRuntime(old)
+
 	if !cfg.Enabled {
+		s.mu.Lock()
 		s.cfg = cfg
 		s.lastErr = ""
+		s.mu.Unlock()
 		return nil
 	}
-	return s.startLocked(ctx, cfg)
+	return s.start(ctx, cfg)
 }
 
-func (s *Server) startLocked(ctx context.Context, cfg ai.MCPServerConfig) error {
+func (s *Server) setLastErr(err error) {
+	s.mu.Lock()
+	s.lastErr = err.Error()
+	s.mu.Unlock()
+}
+
+func (s *Server) start(ctx context.Context, cfg ai.MCPServerConfig) error {
 	// genkit.Init derives signal.NotifyContext from ctx and may spawn
 	// background work (reflection API in dev); keep a cancel to release it.
 	gctx, cancel := context.WithCancel(ctx)
@@ -113,7 +153,9 @@ func (s *Server) startLocked(ctx context.Context, cfg ai.MCPServerConfig) error 
 	mcpSrv := gm.GetServer()
 	if mcpSrv == nil {
 		cancel()
-		return errors.New("mcp server setup failed: no MCP server instance")
+		err := errors.New("mcp server setup failed: no MCP server instance")
+		s.setLastErr(err)
+		return err
 	}
 	stream := mcpgo.NewStreamableHTTPServer(mcpSrv, mcpgo.WithEndpointPath("/mcp"))
 
@@ -121,73 +163,100 @@ func (s *Server) startLocked(ctx context.Context, cfg ai.MCPServerConfig) error 
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		cancel()
-		s.lastErr = err.Error()
+		s.setLastErr(err)
 		return fmt.Errorf("mcp server listen %s: %w", addr, err)
 	}
 	httpSrv := &http.Server{
 		Handler:           authMiddleware(stream, cfg.AccessKeyHash),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	go func() {
-		if err := httpSrv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			s.deps.logger().Warn("mcp server serve failed", zap.Error(err))
-			s.mu.Lock()
-			if s.running {
-				s.lastErr = err.Error()
-			}
-			s.mu.Unlock()
-		}
-	}()
+	rt := &serverRuntime{
+		cancel:   cancel,
+		httpSrv:  httpSrv,
+		listener: ln,
+		stream:   stream,
+	}
 
-	s.cancel = cancel
-	s.stream = stream
-	s.httpSrv = httpSrv
-	s.listener = ln
+	s.mu.Lock()
+	s.rt = rt
 	s.cfg = cfg
 	s.running = true
 	s.addr = addr
 	s.lastErr = ""
+	s.mu.Unlock()
+
+	go func() {
+		if err := httpSrv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			s.deps.logger().Warn("mcp server serve failed", zap.Error(err))
+			if !s.markServeFailed(rt, err) {
+				return
+			}
+			if s.deps.OnStatusChange != nil {
+				s.deps.OnStatusChange()
+			}
+			shutdownRuntime(rt)
+		}
+	}()
+
 	s.deps.logger().Info("mcp server started", zap.String("addr", addr), zap.Bool("auth", cfg.AccessKeyHash != ""))
 	return nil
 }
 
-// stopLocked shuts down the listener and MCP sessions. Caller holds s.mu.
-func (s *Server) stopLocked() {
-	if s.httpSrv != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		_ = s.httpSrv.Shutdown(ctx)
-		cancel()
+// markServeFailed marks the running server stopped only when rt is still the
+// current runtime; a stale goroutine from a restarted listener is ignored.
+func (s *Server) markServeFailed(rt *serverRuntime, err error) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.rt != rt || !s.running {
+		return false
 	}
-	if s.stream != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		s.stream.CloseSessions(ctx)
-		cancel()
-	}
-	if s.listener != nil {
-		_ = s.listener.Close()
-	}
-	if s.cancel != nil {
-		s.cancel()
-		s.cancel = nil
-	}
-	s.httpSrv = nil
-	s.stream = nil
-	s.listener = nil
+	s.rt = nil
 	s.running = false
 	s.addr = ""
+	s.lastErr = err.Error()
+	return true
+}
+
+// shutdownRuntime closes one runtime generation without holding s.mu so
+// Status stays responsive while HTTP sessions drain.
+func shutdownRuntime(rt *serverRuntime) {
+	if rt == nil {
+		return
+	}
+	if rt.httpSrv != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		if err := rt.httpSrv.Shutdown(ctx); err != nil {
+			_ = rt.httpSrv.Close()
+		}
+		cancel()
+	}
+	if rt.stream != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		rt.stream.CloseSessions(ctx)
+		cancel()
+	}
+	if rt.listener != nil {
+		_ = rt.listener.Close()
+	}
+	if rt.cancel != nil {
+		rt.cancel()
+	}
 }
 
 // Stop shuts the server down regardless of config.
 func (s *Server) Stop() {
+	s.opMu.Lock()
+	defer s.opMu.Unlock()
+
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.stopLocked()
+	rt := s.detachRuntimeLocked()
+	s.mu.Unlock()
+	shutdownRuntime(rt)
 }
 
-// Status returns a snapshot for the settings UI.
+// Status returns a snapshot for the settings UI without waiting on shutdown.
 func (s *Server) Status() Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := Status{Running: s.running, Addr: s.addr, Err: s.lastErr}
-	return out
+	return Status{Running: s.running, Addr: s.addr, Err: s.lastErr}
 }

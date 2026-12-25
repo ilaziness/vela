@@ -30,7 +30,7 @@ func TestIconRailButtonGeometry(t *testing.T) {
 		t.Fatalf("rail width = %v, want 30", rail.Shape.Width)
 	}
 
-	for _, id := range []string{"rail-quick-connect", "rail-bookmarks", "rail-agent", "rail-backup", "rail-tools", "rail-command", "rail-settings"} {
+	for _, id := range []string{"rail-quick-connect", "rail-bookmarks", "rail-agent", "rail-backup", "rail-tools", "rail-command", "rail-mcp", "rail-settings"} {
 		cell, ok := findID(root, id)
 		if !ok || cell.Shape == nil {
 			t.Fatalf("missing %s", id)

@@ -65,6 +65,7 @@ func TestIconsUseCurrentColor(t *testing.T) {
 		"gnome-min": gnomeMinSVG,
 		"xfce-min":  xfceMinSVG,
 		"mac-max":   macMaxSVG,
+		"mcp":       mcpSVG,
 	}
 	for name, svg := range fillIcons {
 		if !strings.Contains(svg, `fill="currentColor"`) {
@@ -99,6 +100,7 @@ func TestSVGIconSize(t *testing.T) {
 						PerfIcon(toolCfg),
 						TunnelIcon(toolCfg),
 						TransferIcon(toolCfg),
+						MCPIcon(toolCfg),
 						CaptionWinMinimizeIcon(CaptionIconCfg{Size: size, Color: gui.White}),
 						CaptionWinMaximizeIcon(CaptionIconCfg{Size: size, Color: gui.White}),
 						CaptionWinRestoreIcon(CaptionIconCfg{Size: size, Color: gui.White}),
@@ -147,8 +149,8 @@ func TestSVGIconSize(t *testing.T) {
 			boxes = append(boxes, row.Children[i])
 		}
 	}
-	if len(boxes) != 41 {
-		t.Fatalf("icon count = %d, want 41", len(boxes))
+	if len(boxes) != 42 {
+		t.Fatalf("icon count = %d, want 42", len(boxes))
 	}
 	for _, ly := range boxes {
 		if ly.Shape.Width != size || ly.Shape.Height != size {
