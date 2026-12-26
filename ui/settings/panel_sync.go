@@ -115,7 +115,7 @@ func panelSync(w *gui.Window, d *Deps, st *State) gui.View {
 	if d.Store.Config.Sync.IsConfigured() {
 		rows = append(rows, syncBackupsSection(w, d, st))
 	}
-	return panelColumn(i18n.T("settings.nav.sync"), rows)
+	return panelScrollColumn(navSync, i18n.T("settings.nav.sync"), rows)
 }
 
 // syncBackupsSection lists backups stored under the *saved* sync config.
@@ -157,7 +157,7 @@ func syncBackupsSection(w *gui.Window, d *Deps, st *State) gui.View {
 	}
 
 	return gui.Column(layout.Flush(gui.ContainerCfg{
-		Sizing:  gui.FillFill,
+		Sizing:  gui.FillFit,
 		Spacing: gui.SpacingSmall,
 		Content: []gui.View{
 			gui.Column(layout.Flush(gui.ContainerCfg{
@@ -203,7 +203,14 @@ func syncBackupsTable(w *gui.Window, d *Deps, st *State) gui.View {
 			}), cols[3]),
 		}))
 	}
-	return settingsTable("settings-sync-backups-table", rows)
+	// The page itself scrolls; cap the table to part of the window so a long
+	// backup list scrolls inside the table instead of stretching the page.
+	_, winH := w.WindowSize()
+	maxH := float32(winH) * 0.4
+	if maxH < 160 {
+		maxH = 160
+	}
+	return settingsTableBounded("settings-sync-backups-table", rows, maxH)
 }
 
 // loadSyncBackups fetches the backup list for the saved sync config.

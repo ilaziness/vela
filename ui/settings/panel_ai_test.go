@@ -85,7 +85,7 @@ func TestAIGeneralBodyLayoutAndAddProvider(t *testing.T) {
 
 	// The tab bar switches the section body: 工具 shows two collapsed
 	// accordion cards instead of 常规's fields.
-	if err := win.TestClick(gui.ScopeID("settings-ai-tabs", "tab", aiTabTools)); err != nil {
+	if err := win.TestClick(scopedChild(t, win, "settings-ai-tabs", "tab", aiTabTools)); err != nil {
 		t.Fatal(err)
 	}
 	if st.AITab != aiTabTools {
@@ -94,7 +94,7 @@ func TestAIGeneralBodyLayoutAndAddProvider(t *testing.T) {
 	root = win.TestRender(nil)
 	var prevHeadY float32 = -1
 	for _, key := range []string{"filesystem", tool.WebSearch} {
-		ly := mustFind(t, win, root, gui.ScopeID("settings-ai-tool-"+key, "head"))
+		ly := mustFind(t, win, root, scopedChild(t, win, "settings-ai-tool-"+key, "head"))
 		if ly.Shape.Y <= prevHeadY {
 			t.Fatalf("%s tool panel head Y=%.1f should be below %.1f", key, ly.Shape.Y, prevHeadY)
 		}
@@ -111,7 +111,7 @@ func TestAIGeneralBodyLayoutAndAddProvider(t *testing.T) {
 	}
 
 	// A header click opens its card and brings the body controls back.
-	if err := win.TestClick(gui.ScopeID("settings-ai-tool-filesystem", "head")); err != nil {
+	if err := win.TestClick(scopedChild(t, win, "settings-ai-tool-filesystem", "head")); err != nil {
 		t.Fatal(err)
 	}
 	if card := st.AIToolCards["filesystem"]; card == nil || !card.Open {
@@ -123,7 +123,7 @@ func TestAIGeneralBodyLayoutAndAddProvider(t *testing.T) {
 	} else if _, ok := root.FindByID(ids[0]); !ok {
 		t.Fatal("expanded filesystem body not laid out")
 	}
-	if err := win.TestClick(gui.ScopeID("settings-ai-tool-"+tool.WebSearch, "head")); err != nil {
+	if err := win.TestClick(scopedChild(t, win, "settings-ai-tool-"+tool.WebSearch, "head")); err != nil {
 		t.Fatal(err)
 	}
 	_ = win.TestRender(nil)
@@ -133,14 +133,14 @@ func TestAIGeneralBodyLayoutAndAddProvider(t *testing.T) {
 		}
 	}
 
-	if err := win.TestClick(gui.ScopeID("settings-ai-tabs", "tab", aiTabGeneral)); err != nil {
+	if err := win.TestClick(scopedChild(t, win, "settings-ai-tabs", "tab", aiTabGeneral)); err != nil {
 		t.Fatal(err)
 	}
 	if st.AITab != aiTabGeneral {
 		t.Fatalf("AITab = %q, want %q", st.AITab, aiTabGeneral)
 	}
 
-	if err := win.TestClick("settings-ai-provider-add"); err != nil {
+	if err := win.TestClick(mustEffectiveID(t, win, "settings-ai-provider-add")); err != nil {
 		t.Fatal(err)
 	}
 	if len(st.AIProviders) != 2 || !st.AIProviders[1].Expanded || !st.AIProviders[1].IsNew {
@@ -168,7 +168,7 @@ func assertAITabsOnOneRow(t *testing.T, win *gui.Window, root *gui.Layout) {
 	}
 	prevX := bar.Shape.X - 1
 	for _, tab := range []string{aiTabGeneral, aiTabTools, aiTabMCP, aiTabMCPServer, aiTabSkills} {
-		ids := win.ResolveID(gui.ScopeID("settings-ai-tabs", "tab", tab))
+		ids := win.ResolveID(scopedChild(t, win, "settings-ai-tabs", "tab", tab))
 		if len(ids) == 0 {
 			t.Fatalf("missing tab %s", tab)
 		}

@@ -138,7 +138,7 @@ func TestAITabSwitchFadesBody(t *testing.T) {
 	}
 
 	win.TestStep(0)
-	if err := win.TestClick(gui.ScopeID("settings-ai-tabs", "tab", aiTabTools)); err != nil {
+	if err := win.TestClick(scopedChild(t, win, "settings-ai-tabs", "tab", aiTabTools)); err != nil {
 		t.Fatal(err)
 	}
 	if st.AITab != aiTabTools {
@@ -200,7 +200,7 @@ func TestAIBodyYieldsToNavFade(t *testing.T) {
 		OnValue:  func(v float32, _ *gui.Window) { st.NavFade = v },
 	})
 	win.TestStep(0)
-	if err := win.TestClick(gui.ScopeID("settings-ai-tabs", "tab", aiTabTools)); err != nil {
+	if err := win.TestClick(scopedChild(t, win, "settings-ai-tabs", "tab", aiTabTools)); err != nil {
 		t.Fatal(err)
 	}
 	if win.HasAnimation(aiTabFadeAnimID) {

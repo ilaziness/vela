@@ -106,7 +106,7 @@ func panelTerminal(d *Deps, st *State) gui.View {
 		saveTerminal(ctx.Window, d)
 	}))
 
-	return panelColumn(i18n.T("settings.terminal.title"), body)
+	return panelScrollColumn(navTerminal, i18n.T("settings.terminal.title"), body)
 }
 
 // cursorStyleOptions lists the go-term cursor shapes; Values are the

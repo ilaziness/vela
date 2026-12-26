@@ -127,7 +127,7 @@ func panelGeneral(d *Deps, st *State) gui.View {
 			saveGeneral(ctx.Window, d)
 		}),
 	)
-	return panelColumn(i18n.T("settings.general.title"), rows)
+	return panelScrollColumn(navGeneral, i18n.T("settings.general.title"), rows)
 }
 
 func saveGeneral(w *gui.Window, d *Deps) {

@@ -73,7 +73,7 @@ func panelSSH(d *Deps, st *State) gui.View {
 		ctx.Consume()
 		saveSSH(ctx.Window, d)
 	}))
-	return panelColumn(i18n.T("settings.ssh.title"), rows)
+	return panelScrollColumn(navSSH, i18n.T("settings.ssh.title"), rows)
 }
 
 func saveSSH(w *gui.Window, d *Deps) {

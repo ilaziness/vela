@@ -105,5 +105,5 @@ func panelAbout(d *Deps, st *State) gui.View {
 			}()
 		},
 	}))
-	return panelColumn(i18n.T("settings.about.title"), rows)
+	return panelScrollColumn(navAbout, i18n.T("settings.about.title"), rows)
 }

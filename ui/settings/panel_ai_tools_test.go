@@ -51,8 +51,8 @@ func TestAIToolsPanelsAccordion(t *testing.T) {
 
 	fsPanel := "settings-ai-tool-filesystem"
 	webPanel := "settings-ai-tool-" + tool.WebSearch
-	fsHead := mustFind(t, win, root, gui.ScopeID(fsPanel, "head"))
-	webHead := mustFind(t, win, root, gui.ScopeID(webPanel, "head"))
+	fsHead := mustFind(t, win, root, scopedChild(t, win, fsPanel, "head"))
+	webHead := mustFind(t, win, root, scopedChild(t, win, webPanel, "head"))
 	if fsHead.Shape.X != webHead.Shape.X || fsHead.Shape.Width != webHead.Shape.Width {
 		t.Fatalf("panel heads misaligned: filesystem x=%.1f w=%.1f, search x=%.1f w=%.1f",
 			fsHead.Shape.X, fsHead.Shape.Width, webHead.Shape.X, webHead.Shape.Width)
@@ -82,7 +82,7 @@ func TestAIToolsPanelsAccordion(t *testing.T) {
 
 	// Opening measures the body on the first frame while the clip keeps the
 	// card closed, so it does not flash open before the tween starts.
-	if err := win.TestClick(gui.ScopeID(fsPanel, "head")); err != nil {
+	if err := win.TestClick(scopedChild(t, win, fsPanel, "head")); err != nil {
 		t.Fatal(err)
 	}
 	card := st.AIToolCards["filesystem"]
@@ -91,7 +91,7 @@ func TestAIToolsPanelsAccordion(t *testing.T) {
 	}
 	// The header is a mouse target: it must not take focus, otherwise the
 	// focus ring stays painted around it after the click.
-	for _, id := range win.ResolveID(gui.ScopeID(fsPanel, "head")) {
+	for _, id := range win.ResolveID(scopedChild(t, win, fsPanel, "head")) {
 		if win.FocusID() == id {
 			t.Fatal("panel header took focus after the click")
 		}
@@ -134,7 +134,7 @@ func TestAIToolsPanelsAccordion(t *testing.T) {
 	}
 
 	// Collapsing eases back to the header row and drops the body.
-	if err := win.TestClick(gui.ScopeID(fsPanel, "head")); err != nil {
+	if err := win.TestClick(scopedChild(t, win, fsPanel, "head")); err != nil {
 		t.Fatal(err)
 	}
 	if card.Open {

@@ -47,7 +47,7 @@ func panelAI(w *gui.Window, d *Deps, st *State) gui.View {
 	// panel against the rest of the settings body.
 	layout.FadeUnder(w, navFadeAnimID, aiTabFadeAnimID, st.AITab, &st.AITabKey, &st.AITabFade)
 	body = layout.Fade(layout.FadeAlpha(w, aiTabFadeAnimID, st.AITabFade), gui.FillFit, body)
-	return panelColumn(i18n.T("settings.ai.title"), []gui.View{
+	return panelScrollColumn(navAI, i18n.T("settings.ai.title"), []gui.View{
 		gui.TabBar(gui.TabBarCfg{
 			ID:       "settings-ai-tabs",
 			Selected: st.AITab,

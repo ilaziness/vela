@@ -233,6 +233,30 @@ func panelColumn(title string, body []gui.View) gui.View {
 	}))
 }
 
+// panelScrollColumn is panelColumn for form-only panels: the whole panel
+// scrolls vertically so content taller than the window stays reachable.
+// Table panels keep panelColumn and let the table body scroll internally.
+func panelScrollColumn(id, title string, body []gui.View) gui.View {
+	th := gui.CurrentTheme()
+	content := []gui.View{
+		gui.Text(gui.TextCfg{Text: title, TextStyle: th.TextStyleTitle}),
+	}
+	content = append(content, body...)
+	// Reserve a right gutter so the overlay scrollbar does not cover fields.
+	gutter := th.ScrollbarStyle.GapEdge + th.ScrollbarStyle.Size
+	return gui.Column(layout.Flush(gui.ContainerCfg{
+		ID:         "settings-scroll-" + id,
+		Sizing:     gui.FillFill,
+		Scrollable: true,
+		ScrollMode: gui.ScrollVerticalOnly,
+		Spacing:    gui.SpacingMedium,
+		Padding:    gui.NewPadding(gui.PadMedium, gui.PadMedium+gutter, gui.PadLarge, gui.PadMedium),
+		HAlign:     gui.HAlignStart,
+		VAlign:     gui.VAlignTop,
+		Content:    content,
+	}))
+}
+
 // withVault runs fn once the process vault has a password.
 // If locked, shows the shared window-modal unlock dialog (see vaultprompt).
 func withVault(w *gui.Window, d *Deps, reason string, fn func()) {
@@ -529,6 +553,20 @@ func settingsTableFit(id string, rows []gui.TableRowCfg) gui.View {
 		ID:           id,
 		Data:         rows,
 		Sizing:       gui.FitFill,
+		FreezeHeader: true,
+		BorderStyle:  gui.TableBorderHorizontal,
+		SizeBorder:   1,
+	})
+}
+
+// settingsTableBounded sizes to its rows up to maxH, then scrolls inside the
+// table. Use it in scrollable panels so the table does not grow the page.
+func settingsTableBounded(id string, rows []gui.TableRowCfg, maxH float32) gui.View {
+	return gui.Table(gui.TableCfg{
+		ID:           id,
+		Data:         rows,
+		Sizing:       gui.FitFit,
+		MaxHeight:    maxH,
 		FreezeHeader: true,
 		BorderStyle:  gui.TableBorderHorizontal,
 		SizeBorder:   1,
