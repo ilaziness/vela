@@ -153,6 +153,17 @@ func TestBuildSystemPromptEmptyOrInvalidPlanSkipped(t *testing.T) {
 	}
 }
 
+func TestBuildSystemPromptPlanWithoutTitle(t *testing.T) {
+	plan := `{"tasks":[{"id":"1","title":"A","status":"pending"}]}`
+	got := BuildSystemPromptOpts(PromptOptions{PlanJSON: plan, UILanguage: "en"})
+	if !strings.Contains(got, "## Current plan") || !strings.Contains(got, "- [pending] A (id=1)") {
+		t.Fatalf("expected task line without title:\n%s", got)
+	}
+	if strings.Contains(got, "- Title:") {
+		t.Fatalf("expected blank title line to be omitted:\n%s", got)
+	}
+}
+
 func TestBuildSystemPromptScopeLimitsToOperations(t *testing.T) {
 	got := BuildSystemPromptOpts(PromptOptions{UILanguage: "en"})
 	for _, want := range []string{

@@ -814,6 +814,7 @@ func (s *Service) Chat(req *ChatRequest) (*ChatResponse, error) {
 			TerminalExec:     tool.NewTerminalExecSet(),
 			AllowedDirs:      allowDirs,
 			WebSearch:        webSearch,
+			PlanState:        tool.NewPlanState(planJSON),
 			OnPlanUpsert: func(planJSON string) error {
 				return s.sessionRepo.UpdateSessionPlan(context.Background(), sessionID, planJSON)
 			},
@@ -1725,6 +1726,7 @@ func (s *Service) runColdResume(sessionID string, messages []ai.ChatMessage, res
 			TerminalExec:     terminalExec,
 			AllowedDirs:      snap.AllowDirs,
 			WebSearch:        webSearch,
+			PlanState:        tool.NewPlanState(planJSON),
 			OnPlanUpsert: func(planJSON string) error {
 				return s.sessionRepo.UpdateSessionPlan(context.Background(), sessionID, planJSON)
 			},

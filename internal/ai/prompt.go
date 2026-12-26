@@ -284,7 +284,9 @@ func appendCurrentPlanSection(b *strings.Builder, planJSON string, ask bool) {
 	} else {
 		b.WriteString("Authoritative plan snapshot (this section wins over chat history). Change it only with upsert_plan. If the user's message is unrelated to operations, do not continue this plan.\n")
 	}
-	fmt.Fprintf(b, "- Title: %s\n", snap.Title)
+	if t := strings.TrimSpace(snap.Title); t != "" {
+		fmt.Fprintf(b, "- Title: %s\n", t)
+	}
 	b.WriteString("- Tasks:\n")
 	for _, t := range snap.Tasks {
 		fmt.Fprintf(b, "  - [%s] %s (id=%s)\n", t.Status, t.Title, t.ID)

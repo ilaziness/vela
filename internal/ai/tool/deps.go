@@ -78,6 +78,9 @@ type Deps struct {
 
 	// OnPlanUpsert persists the authoritative plan snapshot ("" clears). Nil skips persist.
 	OnPlanUpsert func(planJSON string) error
+	// PlanState carries the current plan title across tool calls in one run so
+	// updates that omit title keep it. Nil skips title preservation.
+	PlanState *PlanState
 }
 
 // WithDeps stores Deps on ctx for tool handlers and stream middleware.
